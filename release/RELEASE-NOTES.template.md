@@ -28,7 +28,7 @@ To check it, download these files from this release into the same folder:
 ## Verify
 
 ```sh
-minisign -Vm SHA256SUMS -p hemo-release.pub && sha256sum -c SHA256SUMS
+minisign -Vm SHA256SUMS -p hemo-release.pub && sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 On Hemo 0.1.1 or later, `hemo-verify` in the download folder does the same check

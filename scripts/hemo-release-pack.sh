@@ -5,10 +5,16 @@
 # 2 GiB). The GitHub release carries only the small files that let people check
 # the download. Given hemo-<version>-vmware.ova, this writes to --outdir:
 #
-#   SHA256SUMS               one line: the .ova's checksum
+#   SHA256SUMS               the .ova's checksum (+ the package list's, with --pkglist)
 #   SHA256SUMS.minisig       minisign signature over SHA256SUMS
 #   hemo-release.pub         the public key
+#   hemo-<ver>-packages.txt  copy of --pkglist (optional)
 #   RELEASE-NOTES-<ver>.md   release/RELEASE-NOTES.template.md, filled in
+#
+# R2 layout (0.1.1 on): every release lives in its own folder, <bucket>/<version>/,
+# holding all of the files above except the notes. The bucket root keeps only the
+# legacy hemo-0.1.0-vmware.ova (its 0.1.0 notes link there). Never put new files
+# in the root.
 #
 # Steps, each optional where noted:
 #   --audit    read-only look inside the OVA's disk, without importing or
@@ -17,8 +23,13 @@
 #              home dirs? Needs qemu-utils and e2fsprogs; no root needed.
 #   sign       minisign prompts for the key password, so run it in a real
 #              terminal. --no-sign skips signing and prints the command to run later.
-#   --upload   aws s3 cp to R2 (awscli profile 'r2'), then fetch the PUBLIC URL
-#              and check its size and sha256 against the local file.
+#   --upload   aws s3 cp every file to s3://<bucket>/<version>/ on R2's S3 endpoint,
+#              then fetch each PUBLIC URL and check it against the local file.
+#              Credentials come from the environment, typed by the owner in their own
+#              terminal (never in chat, never in a file):
+#                AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ACCOUNT_ID
+#              (or a configured awscli profile via --profile, still with R2_ACCOUNT_ID).
+#              The R2 dashboard caps uploads at 300 MB, which is why this uses the CLI.
 #
 # It never pushes, tags, or creates the GitHub release; the owner does that.
 # The minisign SECRET key never lives in the repo.
@@ -29,7 +40,7 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
 
 BUCKET=hemo-os
-PROFILE=r2
+PROFILE=
 PUBLIC_BASE=https://pub-2837a6191ae149fcb82eca0c04982e0a.r2.dev
 
 die()  { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 1; }
@@ -43,22 +54,28 @@ Usage: $PROG --ova PATH [options]
   --outdir DIR        where to write the release files (default: <ova-dir>/release-<version>)
   --audit             read-only check of the OVA's disk before anything else
   --no-sign           skip minisign (prints the command to sign later)
-  --upload            upload to R2 and verify the public URL
+  --pkglist PATH      dpkg package list from the TEST import (hemo-<ver>-packages.txt);
+                      copied in and covered by SHA256SUMS
+  --upload            upload to R2 <bucket>/<version>/ and verify the public URLs
   --seckey PATH       minisign secret key (default: \$HEMO_MINISIGN_SECKEY or ~/.minisign/hemo-release.key)
   --pubkey PATH       public key (default: $REPO_DIR/release/hemo-release.pub)
   --bucket NAME       R2 bucket (default: $BUCKET)
-  --profile NAME      awscli profile for R2 (default: $PROFILE)
+  --profile NAME      awscli profile (default: none; use AWS_* env vars)
+  --account-id ID     Cloudflare account id for the endpoint (default: \$R2_ACCOUNT_ID)
   --public-base URL   public bucket URL (default: $PUBLIC_BASE)
   -h, --help          this help
 
-Typical release:
-  $PROG --ova ~/hemo-release/hemo-0.1.1-vmware.ova --audit --no-sign   # check + sums + notes
-  # owner, in a real terminal:  minisign -S -s ~/.minisign/hemo-release.key -m <outdir>/SHA256SUMS
-  $PROG --ova ~/hemo-release/hemo-0.1.1-vmware.ova --no-sign --upload  # verifies the signature, uploads
+Typical release (see RELEASE.md):
+  $PROG --ova ~/hemo-release/hemo-X.Y.Z-vmware.ova --pkglist ~/hemo-release/hemo-X.Y.Z-packages.txt --audit --no-sign
+  # owner, in a real terminal (prompts for the key password):
+  #   minisign -S -s ~/.minisign/hemo-release.key -m <outdir>/SHA256SUMS -t "Hemo OS X.Y.Z (vmware)"
+  # owner, same terminal: type the R2 credentials (RELEASE.md step 6), then
+  $PROG --ova ~/hemo-release/hemo-X.Y.Z-vmware.ova --pkglist ~/hemo-release/hemo-X.Y.Z-packages.txt --no-sign --upload
 EOF
 }
 
-ova="" outdir="" audit=0 do_sign=1 upload=0
+ova="" outdir="" audit=0 do_sign=1 upload=0 pkglist=""
+account=${R2_ACCOUNT_ID:-}
 seckey=${HEMO_MINISIGN_SECKEY:-$HOME/.minisign/hemo-release.key}
 pubkey="$REPO_DIR/release/hemo-release.pub"
 
@@ -69,6 +86,8 @@ while [ $# -gt 0 ]; do
     --audit)       audit=1; shift ;;
     --no-sign)     do_sign=0; shift ;;
     --upload)      upload=1; shift ;;
+    --pkglist)     pkglist=${2:?--pkglist needs a path}; shift 2 ;;
+    --account-id)  account=${2:?}; shift 2 ;;
     --seckey)      seckey=${2:?}; shift 2 ;;
     --pubkey)      pubkey=${2:?}; shift 2 ;;
     --bucket)      BUCKET=${2:?}; shift 2 ;;
@@ -89,12 +108,20 @@ version=${BASH_REMATCH[1]}
 [ -n "$outdir" ] || outdir=$(dirname -- "$ova")/release-$version
 mkdir -p -- "$outdir"
 outdir=$(cd -- "$outdir" && pwd)
-url="$PUBLIC_BASE/$base"
+url="$PUBLIC_BASE/$version/$base"
 size=$(stat -c %s -- "$ova")
 
 note "image:   $ova ($size bytes)"
 note "version: $version"
 note "outdir:  $outdir"
+pkgbase=""
+if [ -n "$pkglist" ]; then
+  [ -s "$pkglist" ] || die "package list not found or empty: $pkglist"
+  pkgbase="hemo-$version-packages.txt"
+  # Windows copies arrive with CRLF; the list must be plain LF lines "pkg<TAB>version"
+  tr -d '\r' < "$pkglist" > "$outdir/$pkgbase"
+  note "package list: $(wc -l < "$outdir/$pkgbase") packages"
+fi
 
 # 1. read-only audit ----------------------------------------------------------
 audit_disk() {
@@ -145,14 +172,19 @@ audit_disk() {
 
 # 2. checksum -------------------------------------------------------------------
 sums="$outdir/SHA256SUMS"
-if [ -f "$sums" ] && [ "$(awk '{print $2}' "$sums")" = "$base" ] && [ -f "$sums.minisig" ]; then
+want_names="$base${pkgbase:+ $pkgbase}"
+if [ -f "$sums" ] && [ -f "$sums.minisig" ] && [ "$(awk '{print $2}' "$sums" | tr '\n' ' ' | sed 's/ $//')" = "$want_names" ]; then
   note "reusing existing SHA256SUMS (already signed)"
-  sha=$(awk '{print $1}' "$sums")
-  ( cd -- "$(dirname -- "$ova")" && sha256sum -c --status "$sums" ) || die "the .ova no longer matches the signed SHA256SUMS"
+  sha=$(awk -v b="$base" '$2==b{print $1}' "$sums")
+  [ "$(sha256sum -- "$ova" | awk '{print $1}')" = "$sha" ] || die "the .ova no longer matches the signed SHA256SUMS"
+  if [ -n "$pkgbase" ]; then
+    ( cd -- "$outdir" && grep " $pkgbase\$" SHA256SUMS | sha256sum -c --status ) || die "$pkgbase no longer matches the signed SHA256SUMS"
+  fi
 else
   note "hashing image..."
   sha=$(sha256sum -- "$ova" | awk '{print $1}')
   printf '%s  %s\n' "$sha" "$base" > "$sums"
+  [ -n "$pkgbase" ] && ( cd -- "$outdir" && sha256sum -- "$pkgbase" >> SHA256SUMS )
   rm -f -- "$sums.minisig"
 fi
 note "sha256: $sha"
@@ -165,10 +197,10 @@ if [ ! -f "$sums.minisig" ]; then
     [ -f "$seckey" ] || die "secret key not found: $seckey"
     [ -t 0 ] || die "signing needs a real terminal for the password; run it there, or use --no-sign"
     note "signing (enter the key password)..."
-    minisign -S -s "$seckey" -m "$sums"
+    minisign -S -s "$seckey" -m "$sums" -t "Hemo OS $version (vmware)"
   else
     note "not signed yet. In a real terminal run:"
-    echo "     minisign -S -s $seckey -m $sums" >&2
+    echo "     minisign -S -s $seckey -m $sums -t \"Hemo OS $version (vmware)\"" >&2
   fi
 fi
 if [ -f "$sums.minisig" ]; then
@@ -190,14 +222,42 @@ fi
 if [ "$upload" -eq 1 ]; then
   [ -f "$sums.minisig" ] || die "refusing to upload before SHA256SUMS is signed"
   command -v aws >/dev/null 2>&1 || die "aws not found (apt-get install awscli)"
-  note "uploading to s3://$BUCKET/$base (profile $PROFILE)..."
-  aws s3 cp "$ova" "s3://$BUCKET/$base" --profile "$PROFILE" \
-    --content-type application/octet-stream --only-show-errors
-  note "checking the public URL..."
-  len=$(curl -sfI "$url" | awk 'tolower($1)=="content-length:"{print $2}' | tr -d '\r')
-  [ "$len" = "$size" ] || die "public URL size is '${len:-none}', expected $size: $url"
-  pub=$(curl -sf "$url" | sha256sum | awk '{print $1}')
-  [ "$pub" = "$sha" ] || die "public download hashes to $pub, expected $sha"
+  [ -n "$account" ] || die "set R2_ACCOUNT_ID (or --account-id): the endpoint is https://<id>.r2.cloudflarestorage.com"
+  if [ -z "$PROFILE" ]; then
+    [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] \
+      || die "R2 credentials missing: export AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in this terminal (RELEASE.md step 6)"
+  fi
+  # R2 rejects the newer awscli default checksums; region is always 'auto'
+  export AWS_DEFAULT_REGION=auto AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+  awsr2() { aws ${PROFILE:+--profile "$PROFILE"} --endpoint-url "https://$account.r2.cloudflarestorage.com" "$@"; }
+  dest="s3://$BUCKET/$version"
+  if awsr2 s3 ls "$dest/$base" >/dev/null 2>&1; then
+    note "$dest/$base already exists; it will be overwritten with the local (signed) file"
+  fi
+  up() {  # up <local> <name>
+    note "uploading $2 -> $dest/$2"
+    awsr2 s3 cp "$1" "$dest/$2" --content-type "$3" --only-show-errors
+  }
+  up "$ova" "$base" application/octet-stream
+  up "$sums" SHA256SUMS text/plain
+  up "$sums.minisig" SHA256SUMS.minisig text/plain
+  up "$outdir/hemo-release.pub" hemo-release.pub text/plain
+  [ -n "$pkgbase" ] && up "$outdir/$pkgbase" "$pkgbase" text/plain
+  note "R2 now holds:"; awsr2 s3 ls "$dest/" >&2
+  note "checking the public URLs (streams the .ova once; nothing is written to disk)..."
+  pubchk() {  # pubchk <local> <name>
+    local u="$PUBLIC_BASE/$version/$2" l h
+    l=$(curl -sfI "$u" | awk 'tolower($1)=="content-length:"{print $2}' | tr -d '\r')
+    [ "$l" = "$(stat -c %s -- "$1")" ] || die "public size of $2 is '${l:-none}', expected $(stat -c %s -- "$1"): $u"
+    h=$(curl -sf "$u" | sha256sum | awk '{print $1}')
+    [ "$h" = "$(sha256sum -- "$1" | awk '{print $1}')" ] || die "public $2 hashes to $h, not the local file"
+    note "public $2: ok"
+  }
+  pubchk "$ova" "$base"
+  pubchk "$sums" SHA256SUMS
+  pubchk "$sums.minisig" SHA256SUMS.minisig
+  pubchk "$outdir/hemo-release.pub" hemo-release.pub
+  [ -n "$pkgbase" ] && pubchk "$outdir/$pkgbase" "$pkgbase"
   note "public download matches: ok"
 fi
 

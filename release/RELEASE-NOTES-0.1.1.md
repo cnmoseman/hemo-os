@@ -105,7 +105,7 @@ before exposing it.
 - **Black login screen after `apt upgrade`.** Kali's new login-screen package
   (lightdm-gtk-greeter 2.0.9-3) is locked down by AppArmor and could no longer
   read Hemo's login wallpaper and logo. They now live where it is allowed to read.
-- **New release-signing key** (id `8CC91932BC663817`); see "Verify, then unpack".
+- **New release-signing key** (id `8CC91932BC663817`); see "Verify".
 - **The wallpaper didn't follow a window resize.** Resizing the VM window (or
   plugging in a monitor) left the old picture in place. Hemo now redraws the
   wallpaper whenever the screen size changes.

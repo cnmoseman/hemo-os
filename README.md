@@ -154,6 +154,11 @@ kept for reference but is not the release path.
 The current release is **0.1.1**, a VMware OVA (see [`release/RELEASE-NOTES-0.1.1.md`](release/RELEASE-NOTES-0.1.1.md)).
 Hemo ships for VMware only; there are no qcow2 or VirtualBox images.
 
+## Support
+
+Hemo is free and open source. If it saves you time, you can support it on
+[Ko-fi](https://ko-fi.com/cnmoseman).
+
 ## Scope and legal
 
 Hemo is a toolkit for **authorized** security work. Use its offensive capabilities

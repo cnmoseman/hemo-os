@@ -35,23 +35,24 @@ lost, future releases must switch to a new key and users re-trust it.
 
 ## Packing a release
 
-With the owner-approved `.ova` on the dev VM:
+See **`RELEASE.md`** (steps 6–9) at the repo root. In short, with the approved `.ova` on the dev VM:
 
 ```sh
-scripts/hemo-release-pack.sh --ova ~/hemo-release/hemo-<version>-vmware.ova
+scripts/hemo-release-pack.sh --ova ~/hemo-release/hemo-<version>-vmware.ova \
+  --pkglist ~/hemo-release/hemo-<version>-packages.txt --audit --no-sign
+# owner signs:   minisign -S -s ~/.minisign/hemo-release.key -m ~/hemo-release/release-<version>/SHA256SUMS -t "Hemo OS <version> (vmware)"
+# owner uploads: (R2 credentials typed in their terminal) ... --no-sign --upload
 ```
 
-It writes a `release/` directory next to the `.ova` containing the split
-volumes, `SHA256SUMS`, `SHA256SUMS.minisig`, `hemo-release.pub`, and the
-pre-pack `.sha256`. It round-trips the split back to the raw image's pre-pack
-hash and verifies the signature before finishing. Nothing is uploaded — the
-owner approves and uploads.
+It writes `~/hemo-release/release-<version>/` (`SHA256SUMS` covering the `.ova` and the
+package list, `SHA256SUMS.minisig`, `hemo-release.pub`, the package list, and filled-in
+notes). With `--upload` it puts all of them in R2 `hemo-os/<version>/` and checks every
+public URL. It never pushes or publishes on GitHub.
 
 ## How a user verifies a download
 
 ```sh
-# with the public key from this directory alongside the files:
+# SHA256SUMS, SHA256SUMS.minisig and hemo-release.pub next to the .ova:
 minisign -Vm SHA256SUMS -p hemo-release.pub && sha256sum -c --ignore-missing SHA256SUMS
-# then reassemble and unpack:
-7z x hemo-<version>-vmware.ova.7z.001
+# then import the .ova in VMware; there is nothing to unpack
 ```
