@@ -36,10 +36,10 @@ with the key built into the system. (0.1.0 has an older key built in, so use the
 `minisign` line above there.)
 
 `minisign` ships in Kali and most distro repos (`apt-get install minisign`). The
-public key for Hemo OS releases (id `2EF98FB072F0A433`):
+public key for Hemo OS releases (id `8CC91932BC663817`):
 
 ```
-RWQzpPBysI/5LuAT3QYSxApS/ZTU2xbJKyqrzgvfLSi6N3RlPJeQvoC8
+RWQXOGa8MhnJjFPCwN0hf9jaYxf0vCq8vU34pI1DZ8uD0JMMW9aafgmt
 ```
 
 ## Import and first boot

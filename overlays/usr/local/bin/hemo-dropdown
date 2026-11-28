@@ -4,21 +4,36 @@
 # (it lives in the i3 scratchpad, so its shell and history survive).
 # Floating rule: config.d/hemo-windows.conf; size + centring are set below.
 
-if i3-msg -t get_tree | grep -q '"class":"hemo-dropdown"'; then
-    exec i3-msg -q '[class="^hemo-dropdown$"] scratchpad show'
+# The window carries BOTH the class hemo-dropdown (kitty) and the i3 mark
+# hemo-dropdown (set by hemo-term for any terminal — QTerminal has no class flag),
+# so every toggle/resize below targets the mark.
+if i3-msg -t get_marks | grep -q '"hemo-dropdown"'; then
+    exec i3-msg -q '[con_mark="^hemo-dropdown$"] scratchpad show'
 else
-    kitty --class hemo-dropdown &
+    hemo-term --class hemo-dropdown --mark hemo-dropdown &
     # kitty sizes itself after mapping (kitty.conf's fixed cell size), which
     # overrides the rule's resize — so re-apply size + position once it exists
     for _ in $(seq 40); do
         sleep 0.05
-        i3-msg -t get_tree | grep -q '"class":"hemo-dropdown"' && break
+        i3-msg -t get_marks | grep -q '"hemo-dropdown"' && break
     done
     sleep 0.15
-    i3-msg -q '[class="^hemo-dropdown$"] resize set 80 ppt 45 ppt'
+    # QTerminal isn't caught by the class rule in hemo-windows.conf — float it
+    # and park it in the scratchpad here (a no-op re-float for kitty)
+    i3-msg -q '[con_mark="^hemo-dropdown$"] floating enable, border pixel 1'
+    i3-msg -q '[con_mark="^hemo-dropdown$"] resize set 80 ppt 45 ppt'
     # centre it under the bar at whatever width it got (floating_maximum_size
     # in hemo-windows.conf can cap the 80%)
     sw=$(i3-msg -t get_workspaces | python3 -c 'import json,sys; print([w for w in json.load(sys.stdin) if w["focused"]][0]["rect"]["width"])')
-    ww=$(xdotool search --onlyvisible --class hemo-dropdown getwindowgeometry --shell | sed -n 's/^WIDTH=//p' | head -1)
-    [ -n "$sw" ] && [ -n "$ww" ] && i3-msg -q "[class=\"^hemo-dropdown\$\"] move position $(( (sw - ww) / 2 )) px 42 px"
+    ww=$(i3-msg -t get_tree | python3 -c 'import json,sys
+def f(n):
+    if "hemo-dropdown" in n.get("marks", []): return n["rect"]["width"]
+    for c in n.get("nodes", []) + n.get("floating_nodes", []):
+        r = f(c)
+        if r: return r
+print(f(json.load(sys.stdin)) or "")')
+    [ -n "$sw" ] && [ -n "$ww" ] && i3-msg -q "[con_mark=\"^hemo-dropdown\$\"] move position $(( (sw - ww) / 2 )) px 42 px"
+    # (kitty: the class rule already put it in the scratchpad and showed it)
+    i3-msg -t get_tree | grep -q '"class":"hemo-dropdown"' \
+        || i3-msg -q '[con_mark="^hemo-dropdown$"] move scratchpad, scratchpad show'
 fi

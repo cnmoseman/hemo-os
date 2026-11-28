@@ -18,7 +18,7 @@
 #                          # the shipped one); re-applies live if report mode is on
 #   hemo-report reset      # drop this user's standard, back to the shipped one
 #     KEY: MODE dark|light|kali|black · ACCENT #rrggbb · TEXT 6..32 (or small|medium|large)
-#          OPACITY 100|95|90|85 · GAPS tight|comfortable|roomy · BORDER 0|2|4
+#          OPACITY 100|95|90|85 · GAPS tight|comfortable|roomy · BORDER 0|1|2|4
 #          TERMFG default|#rrggbb (terminal text color)
 #          TERMCOLORS auto|gruvbox|kali|dracula|nord|solarized|tokyonight|catppuccin|onedark
 #          PROMPT <preset in /usr/share/hemo/prompts> (copied to the standard's starship.toml)
@@ -59,7 +59,7 @@ snapshot(){   # save the operator's current personal look
     echo "TEXT=$(appr text medium)"
     echo "OPACITY=$(appr opacity 100)"
     echo "GAPS=$(appr gaps comfortable)"
-    echo "BORDER=$(appr border 2)"
+    echo "BORDER=$(appr border 1)"
     echo "TERMFG=$(appr termfg default)"
     echo "TERMCOLORS=$(appr termcolors auto)"
     echo "PYWAL=$([ -f "$HEMO/pywal" ] && echo on || echo off)"
@@ -122,7 +122,7 @@ capture(){   # write current look as the standard
     echo "TEXT=$(appr text medium)"
     echo "OPACITY=$(appr opacity 100)"
     echo "GAPS=$(appr gaps comfortable)"
-    echo "BORDER=$(appr border 2)"
+    echo "BORDER=$(appr border 1)"
     echo "TERMFG=$(appr termfg default)"
     echo "TERMCOLORS=$(appr termcolors auto)"
   } > "$dir/profile.env"
@@ -151,7 +151,7 @@ valid(){   # valid KEY VALUE — the same choices the Appearance panel offers
   case "$1=$2" in
     MODE=dark|MODE=light|MODE=kali|MODE=black|TEXT=small|TEXT=medium|TEXT=large) ;;
     TEXT=[0-9]|TEXT=[0-9][0-9]) [ "$2" -ge 6 ] && [ "$2" -le 32 ] || return 1 ;;
-    OPACITY=100|OPACITY=95|OPACITY=90|OPACITY=85|BORDER=0|BORDER=2|BORDER=4) ;;
+    OPACITY=100|OPACITY=95|OPACITY=90|OPACITY=85|BORDER=0|BORDER=1|BORDER=2|BORDER=4) ;;
     GAPS=tight|GAPS=comfortable|GAPS=roomy) ;;
     TERMFG=default) ;;
     TERMCOLORS=auto|TERMCOLORS=gruvbox|TERMCOLORS=kali|TERMCOLORS=dracula|TERMCOLORS=nord) ;;

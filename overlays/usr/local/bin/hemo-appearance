@@ -13,7 +13,7 @@ keys / values:
                                            # notifications + GTK use one less (8..16)
   lock    5 | 10 | 15 | 30 | never       # auto-lock idle timeout (minutes)
   gaps    tight | comfortable | roomy    # i3 inner gap
-  border  0 | 2 | 4                      # i3 window border width (px)
+  border  0 | 1 | 2 | 4                  # i3 window border width (px)
   effects full | flat                    # picom shadows + fades
   corners rounded | square               # picom rounded window corners
   opacity 100 | 95 | 90 | 85             # terminal background opacity (%)
@@ -319,7 +319,7 @@ SETTERS = {"text": set_text, "lock": set_lock, "gaps": set_gaps, "border": set_b
            "prompt": set_prompt, "termfg": set_termfg, "termcolors": set_termcolors,
            "date": set_date, "time": set_time, "tz": set_tz}
 VALID = {"lock": {"5", "10", "15", "30", "never"},
-         "gaps": set(GAPS), "border": {"0", "2", "4"},
+         "gaps": set(GAPS), "border": {"0", "1", "2", "4"},
          "effects": {"full", "flat"}, "corners": {"rounded", "square"},
          "opacity": {"100", "95", "90", "85"}, "termcolors": TERM_SCHEMES,
          "date": set(DATE_FORMATS), "time": set(TIME_FORMATS)}

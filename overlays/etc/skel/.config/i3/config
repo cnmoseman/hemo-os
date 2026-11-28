@@ -5,6 +5,7 @@ font pango:JetBrains Mono 10
 # shipped window rules (float dialogs, etc.) — kept separate so re-provision can update them
 include ~/.config/i3/config.d/*.conf
 
+exec --no-startup-id hemo-role-apply --base   # first login: full Hemo theme (Qt, Firefox, btop...) until a role sets one; no-op after
 exec --no-startup-id dunst
 exec --no-startup-id xdg-user-dirs-update   # standard folders (Documents, Pictures, ...); i3 skips XDG autostart
 exec --no-startup-id picom -b --config ~/.config/picom/picom.conf
@@ -15,6 +16,7 @@ exec --no-startup-id udiskie --smart-tray   # auto-mount removable media; tray i
 exec --no-startup-id hemo-net-icons         # accent network glyphs (Hemo-Net) + launch nm-applet tray (VPN/connections)
 exec --no-startup-id greenclip daemon   # clipboard history for rofi ($mod+c); no-op if greenclip absent
 exec --no-startup-id lxpolkit           # polkit agent: GUI password prompts for pkexec
+exec --no-startup-id hemo-fit          # keep floating dialogs (file pickers...) inside the screen on small displays
 # auto-lock: blank+lock after 10 min idle, and lock automatically before the
 # machine suspends/sleeps (xss-lock bridges i3lock to the screensaver + logind).
 # hemo-caffeine ($mod+Shift+c) suspends this for long jobs.
@@ -24,6 +26,7 @@ exec --no-startup-id hemo-welcome --autostart   # first-run setup hub (self-supp
 # wallpaper: hemo-role-apply writes ~/.fehbg (feh) for the primary role
 # (falls back to the stock Hemo background until a role sets one)
 exec --no-startup-id sh -c '[ -x "$HOME/.fehbg" ] && "$HOME/.fehbg" || hemo-role-apply --wallpaper /usr/share/hemo/wallpapers/hemo-bg.png'
+exec --no-startup-id hemo-bg-watch      # re-apply the wallpaper when the screen size changes (VM window resize, new monitor)
 
 # apps
 # $mod+Return opens the default terminal (x-terminal-emulator = qterminal by default,

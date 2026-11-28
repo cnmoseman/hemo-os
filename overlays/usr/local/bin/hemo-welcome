@@ -421,13 +421,18 @@ def term(title, *cmd):
         "read _; "
         "fi"
     )
-    if subprocess.run(["which", "kitty"], capture_output=True).returncode == 0:
-        launch(["kitty", "--class", "hemo-float", "--title", title,
-                "-e", "sh", "-c", done])
+    # hemo-term opens whichever terminal the operator picked (kitty or QTerminal)
+    # and floats it either way. The old fallback passed kitty-style `-T` to
+    # x-terminal-emulator, which QTerminal rejects ("invalid option -- 'T'"), so
+    # with kitty swapped out every Install/Finish silently did nothing.
+    if shutil.which("hemo-term"):
+        launch(["hemo-term", "--float", "--title", title, "--", "sh", "-c", done])
         return
-    # fallback terminal: same auto-close-on-success / hold-on-error behavior.
-    if subprocess.run(["which", "x-terminal-emulator"], capture_output=True).returncode == 0:
-        launch(["x-terminal-emulator", "-T", title, "-e", "sh", "-c", done])
+    if shutil.which("kitty"):
+        launch(["kitty", "--class", "hemo-float", "--title", title, "sh", "-c", done])
+        return
+    if shutil.which("x-terminal-emulator"):
+        launch(["x-terminal-emulator", "-e", "sh", "-c", done])
         return
     launch(["sh", "-c", inner])
 
@@ -667,7 +672,7 @@ class Welcome(Gtk.Window):
         hotkeys.connect("clicked", lambda _w: launch(["hemo-hotkeys"]))
         docs = Gtk.Button(label="Docs")
         docs.get_style_context().add_class("linkbtn")
-        docs.connect("clicked", lambda _w: launch(["xdg-open", f"{REPO}/blob/main/RUNBOOK.md"]))
+        docs.connect("clicked", lambda _w: launch(["xdg-open", f"{REPO}#readme"]))
 
         right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         right.pack_end(docs, False, False, 0)
@@ -1070,8 +1075,8 @@ class Welcome(Gtk.Window):
                  [("tight", "Tight"), ("comfortable", "Comfortable"), ("roomy", "Roomy")],
                  self._appr_cur("gaps", "comfortable"), "gaps"))
         area.add(self._combo_row("Border width",
-                 [("0", "0 px"), ("2", "2 px"), ("4", "4 px")],
-                 self._appr_cur("border", "2"), "border"))
+                 [("0", "0 px"), ("1", "1 px"), ("2", "2 px"), ("4", "4 px")],
+                 self._appr_cur("border", "1"), "border"))
         area.add(self._combo_row("Effects",
                  [("full", "Full"), ("flat", "Flat / fast")],
                  self._appr_cur("effects", "full"), "effects"))
@@ -1210,7 +1215,7 @@ class Welcome(Gtk.Window):
         rows = (("Mode", "MODE", list(MODE_CHOICES)),
                 ("Terminal opacity", "OPACITY", [("100", "100%"), ("95", "95%"), ("90", "90%"), ("85", "85%")]),
                 ("Window gaps", "GAPS", [("tight", "Tight"), ("comfortable", "Comfortable"), ("roomy", "Roomy")]),
-                ("Border width", "BORDER", [("0", "0 px"), ("2", "2 px"), ("4", "4 px")]),
+                ("Border width", "BORDER", [("0", "0 px"), ("1", "1 px"), ("2", "2 px"), ("4", "4 px")]),
                 ("Terminal colors", "TERMCOLORS", list(TERMCOLOR_CHOICES)),
                 ("Prompt", "PROMPT", list(PROMPT_CHOICES)))
         combos = {}
@@ -2105,7 +2110,7 @@ class SettingsWindow(Welcome):
         launch(["hemo-hotkeys"])
 
     def _open_docs(self):
-        launch(["xdg-open", f"{REPO}/blob/main/RUNBOOK.md"])
+        launch(["xdg-open", f"{REPO}#readme"])
 
     def _toggle_report(self):
         sh("hemo-report", "toggle", timeout=60)

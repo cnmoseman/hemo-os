@@ -188,8 +188,14 @@ def shade(raw, win, mode, ratio):
 
 
 def on_accent(fill, text_hex):
-    """Readable text to place ON an accent fill: white or body text, whichever wins."""
-    return "#ffffff" if _contrast("#ffffff", fill) >= _contrast(text_hex, fill) else text_hex
+    """Readable text to place ON an accent fill: white, body text or Hemo's dark ink,
+    whichever contrasts most. (Dark ink matters in dark mode, where body text is
+    light too: white on pentest amber was ~2:1, dark ink is ~9:1. Ties keep white.)"""
+    best = "#ffffff"
+    for cand in (text_hex, "#1b1714"):
+        if _contrast(cand, fill) > _contrast(best, fill):
+            best = cand
+    return best
 
 
 # ---------------------------------------------------------------- neutral writers
@@ -447,6 +453,13 @@ def apply_qterminal(home, N, mode, ansi, uid, gid, pal=None):
                     os.chmod(p, 0o644)
                 except OSError:
                     pass
+    elif shutil.which("qterminal") and os.path.exists("/etc/sudoers.d/20-hemo-qterminal"):
+        # rootless change: the one passwordless sudo rule Hemo ships rebuilds the
+        # system schemes from this user's theme (sudo -n never prompts; no-op if
+        # the rule is missing). Without it QTerminal kept the old role/mode colours.
+        subprocess.call(["sudo", "-n", "/usr/local/bin/hemo-role-apply",
+                         "--qterminal-schemes"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     # point qterminal at the Hemo scheme and the Nerd Font. Plain JetBrains Mono has
     # no braille glyphs, so qterminal renders fastfetch's braille logo through a
     # proportional fallback (DejaVu Sans) and smooshes it; JetBrainsMono Nerd Font
@@ -910,8 +923,11 @@ def apply_firefox(home, mode, N, ui, selfg, uid, gid):
                    *[os.path.join(tdir, n) for n in ("userChrome.css", "userContent.css", "user.js")])
     except OSError:
         pass
-    ffdir = os.path.join(home, ".mozilla", "firefox")
-    for prof in glob.glob(os.path.join(ffdir, "*")):
+    # Firefox >= 147 keeps profiles in ~/.config/mozilla/firefox (XDG); older
+    # homes keep ~/.mozilla/firefox. Theme every profile under either root.
+    profs = (glob.glob(os.path.join(home, ".mozilla", "firefox", "*"))
+             + glob.glob(os.path.join(home, ".config", "mozilla", "firefox", "*")))
+    for prof in profs:
         if not (os.path.isfile(os.path.join(prof, "prefs.js"))
                 or os.path.isfile(os.path.join(prof, "times.json"))):
             continue                       # not a real profile dir
@@ -1165,6 +1181,17 @@ def _read_theme_env() -> dict:
 
 
 def record_primary(role, accent, wallpaper, mode):
+    # /var/lib/hemo is root's. `hemo-theme <role>` runs as the user, so re-enter via
+    # sudo for just this write (like apply_bookmarks); without it the switch died
+    # here with a PermissionError AFTER rewriting the user's configs and before the
+    # desktop reload, leaving theme.env naming the old role.
+    if os.geteuid() != 0:
+        rc = subprocess.call(["sudo", sys.argv[0], "--record-primary",
+                              role, accent, wallpaper, mode])
+        if rc != 0:
+            log("could not record the primary role in /var/lib/hemo (sudo failed) — "
+                "the look is applied; re-run with sudo to make it stick")
+        return
     os.makedirs(STATE_DIR, exist_ok=True)
     with open(os.path.join(STATE_DIR, "primary"), "w") as fh:
         fh.write(role + "\n")
@@ -1779,6 +1806,13 @@ def reload_desktop(user):
         'exec --no-startup-id "killall -q polybar; sleep 0.4; exec polybar main"'])
     _run_as_user(user, ["sh", "-c",
         "pkill -USR1 kitty 2>/dev/null; dunstctl reload 2>/dev/null; true"])
+    # Thunar stays resident (`Thunar --daemon`, D-Bus activated) and keeps the GTK
+    # CSS it loaded at start, so after a role/mode switch every new Thunar window
+    # still showed the old look until logout. Quit the daemon when no Thunar window
+    # is open (never close the user's windows); the next open respawns it fresh.
+    _run_as_user(user, ["sh", "-c",
+        "pgrep -x Thunar >/dev/null || exit 0; "
+        "i3-msg -t get_tree 2>/dev/null | grep -q '\"class\":\"Thunar\"' || Thunar -q 2>/dev/null; true"])
 
 
 # ---------------------------------------------------------------- main
@@ -1786,6 +1820,18 @@ def main(argv):
     # internal: the sudo re-entry for the system policy file only
     if len(argv) >= 3 and argv[1] == "--bookmarks-only":
         apply_bookmarks([f for f in argv[2].split(",") if f])
+        return
+    # internal: the sudo re-entry for /var/lib/hemo/{primary,theme.env} only.
+    # Values are validated: theme.env is read by other tools (never sourced).
+    if len(argv) == 6 and argv[1] == "--record-primary":
+        role, accent, wall, mode = argv[2:6]
+        if (os.geteuid() != 0 or role not in load_roles()
+                or not re.fullmatch(r"#(?:[0-9A-Fa-f]{3}){1,2}", accent)
+                or re.search(r"[\r\n]", wall)
+                or mode not in MODES):
+            log("--record-primary: refused (needs root and a valid role/accent/wallpaper/mode)")
+            sys.exit(1)
+        record_primary(role, accent, wall, mode)
         return
 
     pal = load_palette()
@@ -1851,6 +1897,25 @@ def main(argv):
     # appearance override: re-tint the accent to ANY hex (custom color from the
     # Appearance panel), keeping role / icons / wallpaper / bookmarks. The hex is
     # the RAW accent; it is shaded per the current mode. User-owned files only.
+    # first-login base theme (i3 config runs this at every login; it is a no-op
+    # once ANY theme has been applied). A fresh image has only the skel copies of
+    # kitty/polybar/i3 colors — nothing writes the Qt palette (qt6ct still on
+    # Kali-Dark, so QTerminal's menu bar and every Qt app were Kali-blue), the
+    # Firefox template, btop, nvim... until a role is installed. This writes the
+    # whole Hemo look with the palette's default accent. Rootless; no i3 reload
+    # (the skel bar/borders already match), so it is safe during session startup.
+    if len(argv) >= 2 and argv[1] == "--base":
+        user = target_user()
+        pw = pwd.getpwnam(user)
+        home, uid, gid = pw.pw_dir, pw.pw_uid, pw.pw_gid
+        if (_read_user_accent(home) or _read_theme_env().get("HEMO_ACCENT")
+                or os.path.exists(os.path.join(home, ".config/hemo/pywal"))):
+            return                                     # already themed — leave it
+        mode = current_mode(pal, home)
+        apply_color(home, neutrals(mode, pal)["accent"], mode, pal, uid, gid, user)
+        log(f"base theme applied (user {user}, mode {mode})")
+        return
+
     if len(argv) >= 3 and argv[1] == "--accent":
         hexv = argv[2].strip()
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", hexv):

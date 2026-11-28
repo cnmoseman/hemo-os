@@ -4,6 +4,7 @@ add_newline = false
 format = "${custom.engagement}$time$username$hostname $directory$character"
 
 [custom.engagement]
+shell = ["sh"]        # POSIX commands; unset, starship uses the CURRENT shell (pwsh: slow + wrong syntax)
 description = "Active Hemo engagement (slug)"
 command = "basename \"$(hemo-engagement path 2>/dev/null)\""
 when = "hemo-engagement path >/dev/null 2>&1"

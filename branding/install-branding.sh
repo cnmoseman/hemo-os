@@ -176,12 +176,18 @@ if [ -d /etc/lightdm ]; then
   # lock screen uses it).
   convert "$HERE/assets/hemo-logo-text-mark.png" -resize 200x200 -background none -gravity center \
     -extent 256x256 /usr/share/hemo/branding/hemo-login.png && echo "  hemo-login.png <- hemo-logo-text-mark.png"
-  if [ -f /usr/share/hemo/branding/hemo-login.png ]; then
+  # The greeter (lightdm-gtk-greeter >= 2.0.9-3) runs under an AppArmor profile that
+  # only reads images from /usr/share/desktop-base/**, so it gets real-file copies
+  # there (login logo here, background below); a symlink would still be DENIED.
+  GDIR=/usr/share/desktop-base/hemo
+  install -d "$GDIR"
+  [ -f /usr/share/hemo/branding/hemo-login.png ] && install -m644 /usr/share/hemo/branding/hemo-login.png "$GDIR/hemo-login.png"
+  if [ -f "$GDIR/hemo-login.png" ]; then
     for h in /home/*; do
       u=$(basename "$h"); uid=$(id -u "$u" 2>/dev/null) || continue
       cmp -s "$h/.face" /usr/share/hemo/branding/hemo-head.png || continue
       busctl call org.freedesktop.Accounts "/org/freedesktop/Accounts/User$uid" \
-        org.freedesktop.Accounts.User SetIconFile s /usr/share/hemo/branding/hemo-login.png \
+        org.freedesktop.Accounts.User SetIconFile s "$GDIR/hemo-login.png" \
         >/dev/null 2>&1 && echo "  $u login picture <- hemo-login.png"
       # that save rewrites the user's AccountsService file from the daemon's cache;
       # re-assert the i3 session so it can't be dropped (provision.sh sets it too)
@@ -199,12 +205,11 @@ if [ -d /etc/lightdm ]; then
     for t in hemo-edge-art hemo-greeter-bg; do
       install -m755 "$HERE/../overlays/usr/local/bin/$t" /usr/local/bin/$t
     done
-    install -d /var/cache/hemo
-    /usr/local/bin/hemo-edge-art /var/cache/hemo/login-bg.png 1920 1080 \
-      && chmod 644 /var/cache/hemo/login-bg.png && echo "  login-bg.png <- branding/wallpapers/Login.png (edges)"
+    /usr/local/bin/hemo-edge-art "$GDIR/login-bg.png" 1920 1080 \
+      && chmod 644 "$GDIR/login-bg.png" && echo "  login-bg.png <- branding/wallpapers/Login.png (edges)"
   fi
-  install -d /var/cache/hemo
-  [ -s /var/cache/hemo/login-bg.png ] || cp /usr/share/backgrounds/hemo-bg.png /var/cache/hemo/login-bg.png
+  [ -s "$GDIR/login-bg.png" ] || install -m644 /usr/share/backgrounds/hemo-bg.png "$GDIR/login-bg.png"
+  rm -rf /var/cache/hemo   # pre-0.1.1 location, unreadable to the confined greeter
   mkdir -p /etc/lightdm/lightdm.conf.d
   printf '[Seat:*]\ngreeter-session=lightdm-gtk-greeter\ndisplay-setup-script=/usr/local/bin/hemo-greeter-bg\n' \
     > /etc/lightdm/lightdm.conf.d/50-hemo.conf

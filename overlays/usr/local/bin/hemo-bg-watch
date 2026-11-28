@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# hemo-bg-watch — re-apply the wallpaper whenever the X screen changes size.
+#
+# feh paints the root window once, at the size the screen has then; when the
+# screen grows (VMware/VirtualBox window resize via xautoresize, a monitor
+# plugged in, xrandr) the new area stays unpainted and the old picture stays
+# put. polybar re-lays itself out (screenchange-reload); this does the same for
+# the wallpaper: it listens for RandR screen-change events on the root window
+# and re-runs ~/.fehbg (written by hemo-role-apply / Welcome / feh itself).
+#
+# Started once per X session from the i3 config. One instance per display
+# (flock); a burst of events while a window is being dragged is coalesced into
+# one repaint 0.5 s after the last event (a timed read drains the burst; no
+# background timers, so no <defunct> children pile up — 0.1.1 seal 3 had them).
+command -v xev >/dev/null 2>&1 || exit 0
+[ -n "${DISPLAY:-}" ] || exit 0
+
+lock="${XDG_RUNTIME_DIR:-/tmp}/hemo-bg-watch.$(id -u).$(printf '%s' "$DISPLAY" | tr -c 'A-Za-z0-9' _).lock"
+exec 9>"$lock" || exit 0
+flock -n 9 || exit 0
+
+repaint() {
+    if [ -x "$HOME/.fehbg" ]; then
+        "$HOME/.fehbg" >/dev/null 2>&1
+    else
+        hemo-role-apply --wallpaper /usr/share/hemo/wallpapers/hemo-bg.png >/dev/null 2>&1
+    fi
+}
+
+xev -root -event randr 2>/dev/null | while IFS= read -r line; do
+    case "$line" in
+        RRScreenChangeNotify*)
+            # swallow the rest of the burst: until 0.5 s pass with no xev output
+            while IFS= read -r -t 0.5 line; do :; done
+            repaint
+            ;;
+    esac
+done

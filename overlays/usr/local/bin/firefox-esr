@@ -4,7 +4,8 @@
 # PATH precedence (/usr/local/bin before /usr/bin) makes this wrapper intercept
 # `firefox-esr`; it re-launches the REAL binary inside a bwrap sandbox:
 #   * whole filesystem mounted READ-ONLY, so the browser can't write outside...
-#   * ...a writable profile (~/.mozilla), cache (~/.cache/mozilla) and ~/Downloads
+#   * ...a writable profile (~/.config/mozilla, or legacy ~/.mozilla), cache
+#     (~/.cache/mozilla) and ~/Downloads
 #   * private /tmp, and PID / IPC / UTS isolation
 #   * network + X11 kept (a browser needs them)
 # This is write + process isolation, not full confinement (home stays readable);
@@ -22,7 +23,18 @@
 #   * bwrap missing            -> launches normally
 #   * HEMO_NO_SANDBOX=1 set     -> launches normally
 REAL=/usr/bin/firefox-esr
-FF="$HOME/.mozilla/firefox"
+
+# Profile root. Firefox >= 147 (Kali ships 153 ESR) keeps profiles under
+# $XDG_CONFIG_HOME/mozilla/firefox, and only uses the legacy ~/.mozilla/firefox
+# when that already holds a profiles.ini (verified on 153.5.1esr: an empty
+# ~/.mozilla is ignored). Follow the same rule so we seed and bind the root
+# Firefox will actually read.
+XDG_MOZ="${XDG_CONFIG_HOME:-$HOME/.config}/mozilla"
+if [ -f "$HOME/.mozilla/firefox/profiles.ini" ]; then
+    FF="$HOME/.mozilla/firefox"
+else
+    FF="$XDG_MOZ/firefox"
+fi
 
 # First launch on a fresh home: seed the profile BEFORE Firefox starts, so the
 # Hemo theme (userChrome/userContent + user.js, written to ~/.config/hemo/firefox
@@ -43,13 +55,18 @@ seed_profile() {
     printf '[%s]\nDefault=hemo.default-esr\nLocked=1\n' "$H" > "$FF/installs.ini"
 }
 
-mkdir -p "$HOME/.mozilla" "$HOME/.cache/mozilla" "$HOME/Downloads" 2>/dev/null
+mkdir -p "$FF" "$HOME/.cache/mozilla" "$HOME/Downloads" 2>/dev/null
 seed_profile
 
 [ -n "$HEMO_NO_SANDBOX" ] && exec "$REAL" "$@"
 command -v bwrap >/dev/null 2>&1 || exec "$REAL" "$@"
 
 U=$(id -u)
+# dconf's tiny "settings changed" shm file lives in /run/user/$U/dconf; with the
+# runtime dir read-only GLib logged "unable to create file ... dconf will not
+# work properly" thousands of times into ~/.xsession-errors (2.7 MB in 3 days).
+# Settings writes go over D-Bus (already reachable), so only this dir is opened.
+mkdir -p "/run/user/$U/dconf" 2>/dev/null
 
 exec bwrap \
   --ro-bind / / \
@@ -59,7 +76,9 @@ exec bwrap \
   --ro-bind-try /tmp/.X11-unix /tmp/.X11-unix \
   --ro-bind-try "$HOME/.Xauthority" "$HOME/.Xauthority" \
   --ro-bind-try "/run/user/$U" "/run/user/$U" \
-  --bind "$HOME/.mozilla" "$HOME/.mozilla" \
+  --bind-try "/run/user/$U/dconf" "/run/user/$U/dconf" \
+  --bind "$XDG_MOZ" "$XDG_MOZ" \
+  --bind-try "$HOME/.mozilla" "$HOME/.mozilla" \
   --bind "$HOME/.cache/mozilla" "$HOME/.cache/mozilla" \
   --bind "$HOME/Downloads" "$HOME/Downloads" \
   --unshare-pid --unshare-ipc --unshare-uts --unshare-cgroup-try \

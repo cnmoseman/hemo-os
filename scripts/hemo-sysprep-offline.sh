@@ -7,7 +7,7 @@
 #   sudo bash /tmp/hemo-sysprep/hemo-sysprep-offline.sh --apply    # prepare, then zero free space
 #   sudo bash scripts/hemo-sysprep-offline.sh --preview /          # audit logic on the live build VM
 #
-# Intended for a disposable build disk, not a machine you keep.
+# See VMWARE-BUILD.md Part D. Intended for a disposable build disk, not a machine you keep.
 # The spec it enforces is docs/golden-image.md "Definition of clean".
 set -uo pipefail
 MODE=${1:-}; PREVIEW_ROOT=${2:-}
@@ -26,6 +26,11 @@ else
   grep -qw 'boot=live' /proc/cmdline || { echo "refusing: not a Kali Live session"; exit 1; }
   case "$HERE" in /tmp/*) ;; *) echo "refusing: copy hemo-sysprep to /tmp first (Part D2)"; exit 1;; esac
   . "$HERE/seal.conf"; DENY="$HERE/denylist"
+  # the stock Kali VMware image and every disk copied from it share one filesystem UUID,
+  # so blkid -U alone could pick the wrong disk: demand exactly one match
+  nuuid=$(blkid -t UUID="$ROOT_UUID" -o device 2>/dev/null | wc -l)
+  [ "$nuuid" -eq 1 ] || { echo "refusing: $nuuid filesystems have UUID $ROOT_UUID (want exactly 1;"
+    echo "  detach the other Kali disk(s) — see HANDOFF 'GOTCHAS learned doing Part D')"; exit 1; }
   DEV=$(blkid -U "$ROOT_UUID") || { echo "no filesystem with UUID $ROOT_UUID"; exit 1; }
   [ "$(findmnt -n -o SOURCE /)" != "$DEV" ] || { echo "refusing: $DEV is the running root"; exit 1; }
   findmnt -n "$DEV" >/dev/null && { echo "refusing: $DEV is already mounted (umount it first)"; exit 1; }
@@ -34,6 +39,11 @@ else
   if [ "$MODE" = --check ]; then mount -o ro "$DEV" "$T" || exit 1
   else mount "$DEV" "$T" || exit 1; fi
   trap 'mountpoint -q "$T" && umount "$T"' EXIT
+  # is this really the provisioned Hemo build disk (not a stock Kali or Live disk)?
+  [ "$(cat "$T/etc/hostname" 2>/dev/null)" = hemo ] && [ -d "$T/home/$OPERATOR" ] \
+    && [ -x "$T/usr/local/sbin/hemo-firstboot" ] \
+    || { echo "refusing: $DEV is not the Hemo build disk (hostname/home/$OPERATOR/hemo-firstboot)"; exit 1; }
+  echo "target: $DEV (hostname $(cat "$T/etc/hostname"), mode $MODE)"
 fi
 [ -f "$DENY" ] || { echo "denylist missing ($DENY)"; [ "$MODE" = --apply ] && exit 1; }
 
@@ -72,7 +82,12 @@ prepare(){
            "$h/.bash_history" "$h/.zsh_history" "$h/.zhistory" "$h/.python_history" \
            "$h/.lesshst" "$h/.viminfo" "$h/.wget-hsts" "$h/.Xauthority" "$h/.ICEauthority" \
            "$h/.xsession-errors" "$h/.xsession-errors.old" "$h/.sudo_as_admin_successful" \
-           "$h"/.zcompdump* "$h/.local/share/recently-used.xbel" "$h/.local/share/powershell" "$h/.npm" "$h/go/pkg" 2>/dev/null || true
+           "$h"/.zcompdump* "$h/.local/share/recently-used.xbel" "$h/.local/share/powershell" "$h/.npm" "$h/go/pkg" \
+           "$h/.config/mozilla" "$h/.local/share/keyrings" "$h/.git-credentials" \
+           "$h/.claude" "$h/.claude.json" 2>/dev/null || true
+    # ^ .config/mozilla: Firefox >= 147's profile root (history, cookies, session) —
+    #   the wrapper re-seeds a themed profile on first launch. keyrings: a clone's first
+    #   login creates its own login keyring. .claude*: AI coding-assistant login + transcripts.
   done
 
   echo "== logs, state, caches, temp"
@@ -120,7 +135,8 @@ prepare(){
   echo "== login defaults -> $op / i3"
   rm -rf "$r/var/lib/lightdm"/* "$r/var/lib/lightdm"/.[!.]* "$r/var/cache/lightdm"/* 2>/dev/null || true
   install -d "$r/var/lib/AccountsService/users"
-  local icon=/usr/share/hemo/branding/hemo-login.png
+  # greeter-readable copy (its AppArmor profile only reads /usr/share/desktop-base/**)
+  local icon=/usr/share/desktop-base/hemo/hemo-login.png
   { printf '[User]\nSession=i3\nXSession=i3\n'
     [ -f "$r$icon" ] && printf 'Icon=%s\n' "$icon"
     printf 'SystemAccount=false\n'; } > "$r/var/lib/AccountsService/users/$op"
@@ -147,6 +163,9 @@ audit(){
   [ "$(inroot id -u "$O" 2>/dev/null)" = "$OPERATOR_UID" ] && ok "$O uid $OPERATOR_UID" \
     || bad "$O uid is not $OPERATOR_UID"
   inroot id -nG "$O" 2>/dev/null | grep -qw sudo && ok "$O in sudo" || bad "$O not in sudo"
+  local g; for g in docker dialout plugdev netdev; do
+    inroot getent group "$g" >/dev/null || continue
+    inroot id -nG "$O" 2>/dev/null | grep -qw "$g" && ok "$O in $g" || bad "$O not in $g"; done
   local sh; sh=$(grep "^$O:" "$r/etc/shadow" 2>/dev/null)
   case "$(echo "$sh" | cut -d: -f2)" in ''|'!'*|'*'*) bad "$O has no usable password";; *) ok "$O password set";; esac
   [ "$(echo "$sh" | cut -d: -f3)" = 0 ] && bad "$O password forced to change" || ok "$O password not expired"
@@ -159,6 +178,13 @@ audit(){
   inroot systemctl is-enabled ssh.service 2>/dev/null | grep -qx enabled && bad "ssh enabled" || ok "ssh not enabled"
   inroot systemctl is-enabled hemo-firstboot.service 2>/dev/null | grep -qx enabled \
     && ok "hemo-firstboot enabled" || bad "hemo-firstboot not enabled"
+  # first boot runs systemd preset-all (machine-id uninitialized): 10-hemo.preset must pin
+  # every unit so nothing flips (0.1.1 fix 18); list-unit-files only reads unit files
+  [ -f "$r/etc/systemd/system-preset/10-hemo.preset" ] && ok "10-hemo.preset present" \
+    || bad "10-hemo.preset missing (first boot would disable lightdm)"
+  local drift; drift=$(inroot systemctl list-unit-files --no-legend 2>/dev/null | awk '$2!=$3 &&
+    $2~/^(en|dis)abled$/ && $3~/^(en|dis)abled$/ && $1!~/@/ {printf "%s ", $1}')
+  [ -z "$drift" ] && ok "unit states match presets" || bad "unit state != preset (add to 10-hemo.preset): $drift"
   [ -e "$r/var/lib/hemo/firstboot.done" ] || [ -e "$r/home/$O/.config/hemo/setup.done" ] \
     && bad "first-boot flag set" || ok "first-boot flags clear"
   [ -f "$r/etc/sudoers.d/99-hemo-build-temp" ] && bad "build sudoers left" || ok "no build sudoers"
@@ -172,8 +198,17 @@ audit(){
   grep -q '^Session=i3' "$r/var/lib/AccountsService/users/$O" 2>/dev/null \
     && ok "greeter session i3" || bad "greeter session not i3"
   grep -q '^Session=i3' "$r/home/$O/.dmrc" 2>/dev/null && ok ".dmrc i3" || bad ".dmrc not i3"
+  # lightdm-gtk-greeter >= 2.0.9-3 is AppArmor-confined to images under
+  # /usr/share/desktop-base/** (real files, not symlinks) -> else a black login screen.
+  for k in background default-user-image; do
+    gi=$(sed -n "s/^[[:space:]]*$k[[:space:]]*=[[:space:]]*//p" "$r/etc/lightdm/lightdm-gtk-greeter.conf" 2>/dev/null | tail -1)
+    case "$gi" in
+      /usr/share/desktop-base/*) [ -f "$r$gi" ] && [ ! -L "$r$gi" ] && ok "greeter $k readable ($gi)" || bad "greeter $k missing/symlink: $gi" ;;
+      *) bad "greeter $k '$gi' outside /usr/share/desktop-base (AppArmor denies it)" ;;
+    esac
+  done
   for h in "$r/root" "$r/home/$O"; do
-    for f in .bash_history .zsh_history .python_history .local/share/powershell .lesshst .viminfo .cache .ssh .mozilla; do
+    for f in .bash_history .zsh_history .python_history .local/share/powershell .lesshst .viminfo .cache .ssh .mozilla .config/mozilla .local/share/keyrings .git-credentials .claude .claude.json; do
       [ -e "$h/$f" ] && bad "${h#$r}/$f present"
     done
   done
@@ -184,12 +219,46 @@ audit(){
   done < <(grep -rlI -- '-----BEGIN [A-Z ]*PRIVATE KEY-----' "$r/etc" "$r/var" "$r/root" "$r/home" "$r/opt" 2>/dev/null \
            | grep -v "^$r$STAGE/")
   # denylist: every forbidden string absent (fixed string, any case, binaries too)
+  # Short entries collide with innocent bytes (a 4-letter nick inside base64, a dictionary
+  # word, a translated UI string; a handle prefix inside the repo owner's GitHub name), so
+  # each hit file is classified:
+  #   packaged + unmodified (md5 matches dpkg's) -> vendor bytes, exempt
+  #   whole-word match                           -> FAIL
+  #   substring-only match                       -> WARN with the path, for a human to look at
   if [ -s "$DENY" ]; then
-    local s n=0
-    while IFS= read -r s; do s=${s%$'\r'}; [ -z "$s" ] && continue; n=$((n+1))
-      if grep -rlaiF --exclude-dir=hemo-sysprep -- "$s" "$r/etc" "$r/home" "$r/root" "$r/var" \
-           "$r/usr/local" "$r/opt" 2>/dev/null | head -1 | grep -q .; then
-        bad "denylist entry #$n found (grep -rlaiF it under ${r:-/})"; fi
+    local s n=0 f rel want got ex wn
+    while IFS= read -r s; do s=${s%$'\r'}; [ -z "$s" ] && continue; n=$((n+1)); ex=0; wn=0
+      while IFS= read -r f; do
+        rel=${f#$r}
+        want=$(grep -hF "  ${rel#/}" "$r"/var/lib/dpkg/info/*.md5sums 2>/dev/null \
+               | awk -v p="${rel#/}" 'substr($0,35)==p {print $1; exit}')
+        if [ -n "$want" ]; then
+          got=$(md5sum < "$f" | cut -d' ' -f1)
+          [ "$want" = "$got" ] && { ex=$((ex+1)); continue; }
+        fi
+        # dpkg's installed-package database names every package's Debian/Kali maintainer;
+        # a denylisted name shared by a maintainer is
+        # not ours. Only the rest of the file counts there.
+        # word lists generated at install time from packaged dictionaries (not in any
+        # .md5sums, so the packaged-file exemption can't see them): a name that is
+        # also an English word is in all of them. WARN only.
+        case "$rel" in /var/cache/postgresql/dicts/*|/var/cache/cracklib/*|/var/lib/aspell/*)
+          wn=$((wn+1)); echo "  WARN  denylist entry #$n: in generated dictionary $rel (word list, check by hand)"; continue ;;
+        esac
+        case "$rel" in /var/lib/dpkg/status|/var/lib/dpkg/status-old)
+          if ! grep -aivE '^(Original-)?Maintainer:|^Uploaders:' "$f" | grep -qaiF -- "$s"; then
+            echo "  info  denylist entry #$n: only in package Maintainer fields of $rel (exempt)"; continue
+          fi
+          if ! grep -aivE '^(Original-)?Maintainer:|^Uploaders:' "$f" | grep -qaiwF -- "$s"; then
+            wn=$((wn+1)); echo "  WARN  denylist entry #$n: substring-only match in $rel (check by hand)"; continue
+          fi
+          bad "denylist entry #$n: whole-word match in $rel (outside Maintainer fields)"; continue ;;
+        esac
+        if grep -qaiwF -- "$s" "$f"; then bad "denylist entry #$n: whole-word match in $rel"
+        else wn=$((wn+1)); echo "  WARN  denylist entry #$n: substring-only match in $rel (check by hand)"; fi
+      done < <(grep -rlaiF --exclude-dir=hemo-sysprep -- "$s" "$r/etc" "$r/home" "$r/root" "$r/var" \
+                 "$r/usr/local" "$r/opt" 2>/dev/null)
+      [ "$ex" -gt 0 ] && echo "  info  denylist entry #$n: $ex unmodified packaged file(s) exempt"
     done < "$DENY"
     ok "denylist checked ($n entries)"
   else bad "denylist empty or missing"; fi

@@ -47,6 +47,13 @@ phases:
       - onesixtyone
       - gowitness
       - snmpcheck
+      - snmp
+      - snmp-mibs-downloader
+      - smtp-user-enum
+      - ssh-audit
+      - redis-tools
+      - lftp
+      - odat
       - nbtscan
       - arp-scan
       - netdiscover
@@ -114,6 +121,7 @@ phases:
   - name: "Creds & Crypto"
     tools:
       - hashcat
+      - wordlists
       - hashcat-utils
       - john
       - hydra
@@ -193,7 +201,7 @@ phases:
       - penelope
       - PayloadsAllTheThings
       - SharpCollection
-      - PEASS-ng
+      - peass
       - pspy
       - evilginx
 
@@ -386,3 +394,5 @@ role_phases:
       tools:
         - tcpreplay
         - nfdump
+        - snmp
+        - snmp-mibs-downloader

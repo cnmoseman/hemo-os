@@ -1,0 +1,93 @@
+#!/usr/bin/python3 -Wignore
+"""hemo-fit — keep floating windows on screen (i3 daemon, started by the i3 config).
+
+i3's `floating_maximum_size` only takes fixed pixels (Hemo ships 1280 x 860), so
+on a small screen — a 1280x800 VM — dialogs like the GTK file chooser (Obsidian
+"Open…", Firefox uploads) opened 824px tall with Open/Cancel below the screen
+edge and the top under polybar.
+
+This listens for new / newly floated windows and, when one doesn't fit the
+workspace area (the space below the bar, minus the usual 6px gap), shrinks it to
+fit and centers it there. Windows that already fit are left exactly where i3 put
+them. The drop-down terminal and scratchpad windows are skipped.
+
+    hemo-fit            run the daemon (single instance per session)
+    hemo-fit --once     fit the currently open floating windows and exit
+"""
+import fcntl
+import os
+import sys
+
+GAP = 6   # same as `gaps inner` in hemo-look.conf, so a fitted dialog lines up with tiles
+
+try:
+    import i3ipc
+except ImportError:
+    sys.exit("hemo-fit: python3-i3ipc missing")
+
+
+def workspace_of(con):
+    while con is not None and con.type != "workspace":
+        con = con.parent
+    return con
+
+
+def fit(conn, con_id):
+    tree = conn.get_tree()
+    con = tree.find_by_id(con_id)
+    if con is None or not con.window:
+        return
+    if con.floating not in ("user_on", "auto_on") and con.parent and \
+            con.parent.floating not in ("user_on", "auto_on"):
+        return
+    if "hemo-dropdown" in (con.marks or []) or con.window_class == "hemo-dropdown":
+        return
+    ws = workspace_of(con)
+    if ws is None or ws.name == "__i3_scratch" or con.fullscreen_mode:
+        return
+    # the floating container (parent of the window when floating) carries the rect
+    box = con.parent if con.parent and con.parent.type == "floating_con" else con
+    r, a = box.rect, ws.rect
+    ax, ay = a.x + GAP, a.y + GAP
+    aw, ah = a.width - 2 * GAP, a.height - 2 * GAP
+    fits = (r.x >= ax and r.y >= ay and r.x + r.width <= ax + aw
+            and r.y + r.height <= ay + ah)
+    if fits:
+        return
+    w, h = min(r.width, aw), min(r.height, ah)
+    x, y = ax + (aw - w) // 2, ay + (ah - h) // 2
+    conn.command(f"[con_id={con.id}] resize set {w} px {h} px, "
+                 f"move absolute position {x} px {y} px")
+
+
+def fit_all(conn):
+    for con in conn.get_tree().leaves():
+        fit(conn, con.id)
+    for ws in conn.get_tree().workspaces():
+        for fc in ws.floating_nodes:
+            for leaf in fc.leaves() or [fc]:
+                fit(conn, leaf.id)
+
+
+def main():
+    conn = i3ipc.Connection(auto_reconnect=True)
+    if "--once" in sys.argv:
+        fit_all(conn)
+        return
+    lock_dir = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    lock = open(os.path.join(lock_dir, "hemo-fit.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return                                   # already running
+    conn.on(i3ipc.Event.WINDOW_NEW, lambda c, e: fit(c, e.container.id))
+    conn.on(i3ipc.Event.WINDOW_FLOATING, lambda c, e: fit(c, e.container.id))
+    fit_all(conn)
+    conn.main()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+    else:
+        main()

@@ -58,7 +58,7 @@ KEEP=(
   thunar thunar-archive-plugin thunar-volman lf mc zathura zathura-pdf-poppler nsxiv
   pipewire pipewire-pulse wireplumber pavucontrol pamixer copyq udiskie
   gammastep network-manager-applet nm-connection-editor yad lxpolkit fastfetch
-  p7zip-full unzip zip xarchiver gvfs gvfs-backends udisks2 ntfs-3g exfatprogs cifs-utils
+  7zip unzip zip xarchiver gvfs gvfs-backends udisks2 ntfs-3g exfatprogs cifs-utils
   lxappearance fonts-noto fonts-noto-color-emoji fonts-nerd-symbols feh x11-xserver-utils
   cherrytree libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3
   # client-VPN plugins + report engine

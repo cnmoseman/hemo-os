@@ -1,6 +1,9 @@
 # hemo-firstboot — one-shot role picker + identity reset on the first boot of a
 # clone. Runs on tty1 (holds the console so whiptail has a terminal) BEFORE the
-# display manager, AFTER the network is up so online tool installs can succeed.
+# display manager. It does NOT wait for network-online.target: on a desktop it
+# only regenerates host keys and exits, and that wait held the LOGIN SCREEN until
+# NetworkManager gave up (up to NM_ONLINE_TIMEOUT=60s on a lab network with no
+# DHCP). The headless picker waits for the network itself (nm-online).
 #
 # Install:
 #   cp firstboot/hemo-firstboot.sh      /usr/local/sbin/hemo-firstboot
@@ -12,8 +15,7 @@
 
 [Unit]
 Description=Hemo first-boot role picker and identity reset
-After=network-online.target
-Wants=network-online.target
+After=NetworkManager.service
 Before=display-manager.service lightdm.service getty@tty1.service
 Conflicts=getty@tty1.service
 ConditionPathExists=!/var/lib/hemo/firstboot.done

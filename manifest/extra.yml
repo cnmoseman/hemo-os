@@ -27,6 +27,7 @@ pipx:            # isolated Python apps via pipx
     version: PIN-ME
   - name: prowler
     version: PIN-ME
+    python: "3.13"          # prowler 5.x requires < 3.14; on 3.14 pip falls back to 3.11.3, which crashes (pydantic 1)
   - name: roadrecon
     version: PIN-ME
   - name: bloodyAD          # CravateRouge/bloodyAD
@@ -100,18 +101,10 @@ git:             # cloned to /opt, symlinked/aliased as needed
     repo: https://github.com/leebaird/discover
     ref: PIN-ME
     dest: /opt/discover
-  - name: penelope          # brightio/penelope — shell handler (single script)
-    repo: https://github.com/brightio/penelope
-    ref: PIN-ME
-    dest: /opt/penelope
   - name: PayloadsAllTheThings
     repo: https://github.com/swisskyrepo/PayloadsAllTheThings
     ref: PIN-ME
     dest: /opt/PayloadsAllTheThings
-  - name: PEASS-ng          # winPEAS + linPEAS privesc enumeration
-    repo: https://github.com/peass-ng/PEASS-ng
-    ref: PIN-ME
-    dest: /opt/PEASS-ng
   - name: SharpCollection   # precompiled .NET offensive tools to drop on targets
     repo: https://github.com/Flangvik/SharpCollection
     ref: PIN-ME

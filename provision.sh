@@ -82,9 +82,12 @@ say "Base CLI tooling"
 apt_get zsh zsh-autosuggestions zsh-syntax-highlighting goshs minisign tmux fzf ripgrep bat fd-find git pipx golang curl wget jq pandoc \
         keepassxc neovim python3-yaml whiptail pciutils \
         open-vm-tools open-vm-tools-desktop qemu-guest-agent spice-vdagent \
-        virtualbox-guest-x11
+        virtualbox-guest-x11 xautoresize
 # ^ guest integration for all three hypervisors (clipboard/drag-drop/resize);
 #   the matching daemon activates on the detected host, the others stay idle.
+#   xautoresize: on VMware/VirtualBox the host only changes the PREFERRED mode;
+#   GNOME/Xfce apply it, i3 doesn't. hemo-guest-session starts it. (Kali pulls it
+#   in as a Recommends of kali-desktop-core, which --no-install-recommends skips.)
 # PowerShell is a promised role tool (pwsh), so install it critically: a soft
 # apt_get would swallow a transient failure and ship an image with no pwsh (seen
 # on a fresh provision 2026-10-19). Critical = refresh lists + retry once, and
@@ -99,12 +102,12 @@ say "Report/screenshot consistency tooling"
 apt_get fonts-jetbrains-mono maim xdotool xclip imagemagick
 
 say "Desktop apps + daily-driver QoL"
-apt_get thunar thunar-archive-plugin thunar-volman lf mc \
+apt_get btop gimp thunar thunar-archive-plugin thunar-volman lf mc \
         zathura zathura-pdf-poppler nsxiv \
         pipewire pipewire-pulse wireplumber pavucontrol pamixer \
         network-manager-applet nm-connection-editor \
         fastfetch copyq udiskie gammastep yad python3-gi gir1.2-gtk-3.0 gir1.2-gdkpixbuf-2.0 lxpolkit \
-        p7zip-full unzip zip xarchiver \
+        7zip unzip zip xarchiver \
         gvfs gvfs-backends udisks2 ntfs-3g exfatprogs cifs-utils \
         lxappearance fonts-noto fonts-noto-color-emoji fonts-nerd-symbols kali-themes-common \
         libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3
@@ -190,6 +193,11 @@ if ! id "$OPERATOR" >/dev/null 2>&1; then
   echo "$OPERATOR:hemo" | chpasswd
   echo "  user $OPERATOR created (default password: hemo, like Kali's kali/kali; change it with passwd)"
 fi
+# hardware groups Kali gives its own user: dialout (USB-serial / UART adapters), plugdev
+# (SDR / USB devices with udev rules), netdev (network devices). Also on re-runs.
+for g in dialout plugdev netdev; do
+  getent group "$g" >/dev/null && usermod -aG "$g" "$OPERATOR"
+done
 
 # Default the login session to i3 (NOT Kali's Xfce default) for EVERY human user
 # (the operator and the stock `kali` user), via lightdm's user-session plus each
@@ -198,6 +206,9 @@ fi
 printf 'Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"\n' > /etc/sudoers.d/10-hemo-path
 chmod 0440 /etc/sudoers.d/10-hemo-path
 visudo -cf /etc/sudoers.d/10-hemo-path >/dev/null 2>&1 || rm -f /etc/sudoers.d/10-hemo-path
+# rootless theme changes can recolour QTerminal (one exact, argument-free command)
+install -m0440 "$SCRIPT_DIR/overlays/etc/sudoers.d/20-hemo-qterminal" /etc/sudoers.d/20-hemo-qterminal 2>/dev/null \
+  && { visudo -cf /etc/sudoers.d/20-hemo-qterminal >/dev/null 2>&1 || rm -f /etc/sudoers.d/20-hemo-qterminal; }
 install -d /etc/lightdm/lightdm.conf.d
 printf '[Seat:*]\nuser-session=i3\n' > /etc/lightdm/lightdm.conf.d/60-hemo-session.conf
 
@@ -215,6 +226,26 @@ M=/etc/xdg/mimeapps.list
 grep -q '^\[Default Applications\]' "$M" || printf '[Default Applications]\n' >> "$M"
 sed -i '/^inode\/directory=/d' "$M"
 sed -i '/^\[Default Applications\]/a inode/directory=thunar.desktop' "$M"
+# Default viewers/editors. Nothing set these, so whatever claimed a type won:
+# LibreOffice Writer opened .txt/.log, Firefox opened PNG/JPEG screenshots, GIMP
+# opened PDFs and SVGs — while the apps Hemo ships for them sat unused.
+#   text / config / code -> Neovim (nvim.desktop, Terminal=true -> x-terminal-emulator)
+#   images               -> nsxiv (imlib2 loaders cover png/jpg/gif/webp/tiff/svg)
+#   PDF                  -> zathura
+hemo_mime(){   # $1 = desktop file, rest = MIME types
+  local app=$1 t; shift
+  for t in "$@"; do
+    sed -i "\#^$t=#d" "$M"
+    sed -i "/^\[Default Applications\]/a $t=$app" "$M"
+  done
+}
+hemo_mime nvim.desktop text/plain text/x-log text/x-python text/x-python3 \
+  application/x-shellscript text/x-shellscript application/json application/x-yaml \
+  application/yaml application/xml text/xml application/toml text/x-csrc text/x-chdr \
+  text/x-c++src text/x-makefile text/x-readme
+hemo_mime nsxiv.desktop image/png image/jpeg image/jpg image/gif image/webp image/bmp \
+  image/tiff image/svg+xml image/x-portable-anymap image/x-portable-pixmap image/x-xpixmap
+hemo_mime org.pwmt.zathura-pdf-poppler.desktop application/pdf
 install -d /var/lib/AccountsService/users
 hemo_session_dbus(){   # $1 = user; best effort (no daemon in a chroot build)
   local uid; uid=$(id -u "$1" 2>/dev/null) || return 0
@@ -458,6 +489,8 @@ fi
 # unwanted toolbar links from new profiles; the apt hook redoes it after upgrades.
 install -D -m644 "$SCRIPT_DIR/overlays/etc/apt/apt.conf.d/99hemo-firefox" \
   /etc/apt/apt.conf.d/99hemo-firefox 2>/dev/null || true
+# apt waits for the dpkg lock instead of failing (a role install overlapping another apt run
+# otherwise fails every tool; seen on the 0.1.0 test import)
 install -D -m644 "$SCRIPT_DIR/overlays/etc/apt/apt.conf.d/90hemo-lock-timeout" \
   /etc/apt/apt.conf.d/90hemo-lock-timeout 2>/dev/null || true
 # Hemo is minimal on purpose: hide kali-motd's "minimal installation" banner.
@@ -626,6 +659,14 @@ systemctl disable --now ufw >/dev/null 2>&1 || true
 command -v ufw >/dev/null 2>&1 && ufw --force disable >/dev/null 2>&1 || true
 
 # Low-risk sysctls (do NOT impede tooling) from the overlay.
+# Pin shipped unit states against systemd's first-boot preset-all (the seal's
+# uninitialized machine-id makes first boot run it; Kali's presets would disable
+# lightdm/apparmor/hemo-firstboot and enable ufw/systemd-networkd/rsync).
+install -D -m644 "$SCRIPT_DIR/overlays/etc/systemd/system-preset/10-hemo.preset" \
+  /etc/systemd/system-preset/10-hemo.preset 2>/dev/null || true
+# autorandr hook: skip (not fail) when no display profile has been saved
+install -D -m644 "$SCRIPT_DIR/overlays/etc/systemd/system/autorandr.service.d/hemo.conf" \
+  /etc/systemd/system/autorandr.service.d/hemo.conf 2>/dev/null || true
 if [ -f "$SCRIPT_DIR/overlays/etc/sysctl.d/99-hemo-hardening.conf" ]; then
   install -D -m644 "$SCRIPT_DIR/overlays/etc/sysctl.d/99-hemo-hardening.conf" \
     /etc/sysctl.d/99-hemo-hardening.conf

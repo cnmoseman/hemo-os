@@ -33,6 +33,14 @@ if [ -f "$DESK" ]; then
         > /usr/local/share/applications/firefox-esr.desktop
 fi
 
+# Links opened from other apps (xdg-open -> Kali's default-browser -> x-www-browser)
+# hit /usr/lib/firefox-esr directly too — no sandbox, and a first launch that way
+# created an unthemed profile. Register the wrapper above firefox-esr's own
+# alternative (priority 70) so the auto-selected browser is the wrapper.
+for alt in x-www-browser gnome-www-browser; do
+    update-alternatives --install "/usr/bin/$alt" "$alt" /usr/local/bin/firefox-esr 200 >/dev/null 2>&1 || true
+done
+
 INI=/usr/share/firefox-esr/distribution/distribution.ini
 [ -f "$INI" ] || exit 0
 python3 - "$INI" <<'PY'

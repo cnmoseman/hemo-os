@@ -1,0 +1,50 @@
+# Hemo: freeze the sealed image's unit states against systemd's first-boot preset.
+#
+# The seal writes `uninitialized` to /etc/machine-id (per-clone identity), so
+# systemd treats the first boot as ConditionFirstBoot and runs preset-all. On
+# 0.1.0 that only failed because / was still read-only at that moment ("Failed to
+# preset all unit ... Read-only file system"). Had it succeeded, the Kali/Debian
+# presets would have switched OFF lightdm (display-manager), apparmor,
+# hemo-firstboot, NetworkManager-wait-online/-dispatcher and the apt timers, and
+# switched ON ufw, systemd-networkd (+ wait-online: a ~2 min boot stall next to
+# NetworkManager), the rsync daemon, sysext/confext and others.
+# Presets in /etc win over /usr/lib (first matching line wins), so these lines pin
+# each of those units to the state Hemo ships. Verify on a built image with:
+#   systemctl list-unit-files | awk '$2!=$3 && $2~/^(en|dis)abled$/ && $3~/^(en|dis)abled$/'   (expect nothing)
+# NOTE: `systemctl --root=/ --dry-run preset-all` is NOT a dry run — it applies.
+
+# --- Hemo ships these ON
+enable lightdm.service
+enable apparmor.service
+enable hemo-firstboot.service
+enable grub-install-devices.service
+enable NetworkManager.service
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable apt-daily.timer
+enable apt-daily-upgrade.timer
+enable docker.service
+enable docker.socket
+
+# --- Hemo ships these OFF (ufw is opt-in via hemo-harden on; NetworkManager owns networking)
+disable ufw.service
+disable ssh.service
+disable systemd-networkd.service
+disable systemd-networkd.socket
+disable systemd-networkd-wait-online.service
+disable systemd-networkd-varlink.socket
+disable systemd-networkd-varlink-metrics.socket
+disable systemd-networkd-resolve-hook.socket
+disable systemd-network-generator.service
+disable rsync.service
+disable rtkit-daemon.service
+disable systemd-sysext.service
+disable systemd-confext.service
+disable systemd-tpm2-clear.service
+disable systemd-journalctl-metrics.socket
+disable systemd-journald-audit.socket
+disable systemd-sysupdate-notify-pcrlock.socket
+disable systemd-sysupdate-notify-sysext.socket
+# stock Kali ships reboot.target disabled; 90-systemd.preset would enable it, which only
+# adds an /etc alias for ctrl-alt-del.target (/usr/lib already has one): pin the stock state
+disable reboot.target

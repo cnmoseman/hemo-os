@@ -67,13 +67,13 @@ is your *primary*: it sets the wallpaper, accent, and bookmarks. Switch the prim
 later with `hemo-theme <role>`. Open a role for what it covers, who it is for, and
 its full tool list.
 
-- **[Red Team](docs/roles/red-team.md):** C2, post-exploitation, lateral movement, evasion, and AD compromise (91 tools).
-- **[Penetration Testing](docs/roles/penetration-testing.md):** generalist assessment across recon, AD, web, passwords, and exploitation (127 tools).
+- **[Red Team](docs/roles/red-team.md):** C2, post-exploitation, lateral movement, evasion, and AD compromise (92 tools).
+- **[Penetration Testing](docs/roles/penetration-testing.md):** generalist assessment across recon, AD, web, passwords, and exploitation (136 tools).
 - **[Web & API Testing](docs/roles/web.md):** web and API application testing (39 tools).
 - **[Reverse Engineering](docs/roles/reverse-engineering.md):** binaries, Android/Java, and recovered-artifact analysis (26 tools).
 - **[Blue Team Host Analyst](docs/roles/blue-host-analyst.md):** host and endpoint DFIR: forensics, triage, malware, and audit (29 tools).
-- **[Blue Team Network Analyst](docs/roles/blue-net-analyst.md):** network security monitoring: IDS, traffic, and flow analysis (15 tools).
-- **[Vulnerability Assessment](docs/roles/vulnerability-assessor.md):** authenticated and unauthenticated scanning, triage, and reporting (14 tools).
+- **[Blue Team Network Analyst](docs/roles/blue-net-analyst.md):** network security monitoring: IDS, traffic, and flow analysis (17 tools).
+- **[Vulnerability Assessment](docs/roles/vulnerability-assessor.md):** authenticated and unauthenticated scanning, triage, and reporting (15 tools).
 - **[Full Scope](docs/roles/full-scope.md):** every role's tools combined, for purple-team work and labs (all roles' tools).
 
 ## The desktop
@@ -151,8 +151,8 @@ kept for reference but is not the release path.
 
 ## Status
 
-The first release, 0.1.0, is a VMware OVA. Hemo ships for VMware only; there are no
-qcow2 or VirtualBox images.
+The current release is **0.1.1**, a VMware OVA (see [`release/RELEASE-NOTES-0.1.1.md`](release/RELEASE-NOTES-0.1.1.md)).
+Hemo ships for VMware only; there are no qcow2 or VirtualBox images.
 
 ## Scope and legal
 

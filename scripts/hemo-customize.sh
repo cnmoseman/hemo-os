@@ -169,7 +169,7 @@ if id kali >/dev/null 2>&1 && [ "$OPERATOR" != kali ]; then
 fi
 if ! id "$OPERATOR" >/dev/null 2>&1; then
   # only groups that exist (wireshark is a role tool now; hemo-pkg adds the group later)
-  grps=sudo; for g in docker wireshark kali-trusted; do getent group "$g" >/dev/null && grps="$grps,$g"; done
+  grps=sudo; for g in docker wireshark kali-trusted dialout plugdev netdev; do getent group "$g" >/dev/null && grps="$grps,$g"; done
   useradd -m -s /usr/bin/zsh -G "$grps" "$OPERATOR"
   echo "$OPERATOR:$OPERATOR" | chpasswd
 fi

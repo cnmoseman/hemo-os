@@ -42,6 +42,7 @@ base:
   # daemon matching the detected host activates (clipboard, drag-drop, resize).
   - open-vm-tools          # VMware daemon
   - open-vm-tools-desktop  # VMware clipboard / drag-drop / auto-resize (X integration)
+  - xautoresize            # applies the new preferred mode when the VM window resizes (i3 won't; VMware + VirtualBox)
   - qemu-guest-agent       # KVM/QEMU
   - spice-vdagent          # QEMU/SPICE clipboard + resize
   - virtualbox-guest-x11   # VirtualBox clipboard + resize (X); confirm pkg name in snapshot
@@ -100,7 +101,7 @@ desktop_apps:
   - network-manager-applet # nm-applet (tray); was network-manager-gnome, now split
   - nm-connection-editor   # bar IP-tile right-click
   # archives
-  - p7zip-full
+  - 7zip
   - unzip
   - zip
   - xarchiver              # GUI archive manager (pairs with thunar)
@@ -229,6 +230,7 @@ password:
   - john
   - hydra
   - seclists
+  - wordlists      # /usr/share/wordlists: rockyou.txt (hemo-pkg unpacks it) + links to dirb/dirbuster/seclists/...
   - cewl
 
 c2:
@@ -237,7 +239,9 @@ c2:
   - ligolo-ng      # confirm present in snapshot; else move to extra.yml (go)
   - bettercap      # modern LAN MITM / sniffing / network-attack framework
   - sshuttle       # transparent VPN-over-SSH pivoting (complements chisel/ligolo)
-  # chisel, AdaptixC2, penelope, sliver, villain, donut, PEASS-ng, pspy: see extra.yml
+  - penelope       # brightio shell handler: auto-PTY reverse shells, session logs (Kali pkg -> `penelope` on PATH)
+  - peass          # linPEAS + winPEAS ready-to-run builds in /usr/share/peass (`linpeas` wrapper in overlays)
+  # chisel, AdaptixC2, sliver, villain, donut, pspy: see extra.yml
 
 report:
   - exploitdb      # provides `searchsploit`
@@ -245,6 +249,7 @@ report:
 # Base client plumbing every role can use (RDP into a client box, VPN in).
 plumbing:
   - freerdp3-x11   # scriptable RDP; binary is `xfreerdp3` (Kali moved 2->3; v2 pkg dropped)
+  - tigervnc-viewer  # VNC client (`vncviewer`), the VNC counterpart of xfreerdp3
   - openvpn
   - wireguard-tools
 
@@ -353,6 +358,15 @@ net_discovery:               # host/port/DNS sweeps + SNMP/NetBIOS
   - dnsmap
   - snmpcheck
   - nbtscan
+# Service-enumeration clients (CPTS Footprinting) — added 0.1.1
+footprint:
+  - snmp                  # snmpwalk / snmpget / snmptranslate
+  - snmp-mibs-downloader  # MIB names in snmpwalk output (hemo-pkg enables them in /etc/snmp/snmp.conf)
+  - smtp-user-enum        # SMTP VRFY/EXPN/RCPT user enumeration
+  - ssh-audit             # SSH version / algorithm audit
+  - redis-tools           # redis-cli
+  - lftp                  # scriptable FTP/FTPS client with mirror
+  - odat                  # Oracle Database Attacking Tool (pulls Oracle Instant Client)
 web_legacy:                  # classic content discovery / WebDAV (pre-ffuf era, still handy)
   - dirb
   - dirbuster

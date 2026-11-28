@@ -12,7 +12,7 @@ Intrusion detection, traffic capture and replay, and flow analysis. Full-packet 
 
 ## Tools
 
-15 tools install when you select this role.
+17 tools install when you select this role.
 
 | Tool | What it does | Reference |
 |------|--------------|-----------|
@@ -29,6 +29,8 @@ Intrusion detection, traffic capture and replay, and flow analysis. Full-packet 
 | `p0f` | Passive OS fingerprinting tool | [lcamtuf.coredump.cx/p0f3](https://lcamtuf.coredump.cx/p0f3/) |
 | `argus-client` | Network flow (Argus) analysis clients | [openargus.org](https://openargus.org) |
 | `nfdump` | Netflow capture daemon | [github.com/phaag/nfdump](https://github.com/phaag/nfdump/) |
+| `snmp` | SNMP command-line tools (snmpwalk, snmpget, snmptranslate) | [net-snmp.org](http://www.net-snmp.org/) |
+| `snmp-mibs-downloader` | Standard MIBs so SNMP output shows names, not raw OIDs | [packages.debian.org/snmp-mibs-downloader](https://packages.debian.org/sid/snmp-mibs-downloader) |
 | `wireshark` | Network traffic analyzer - graphical interface | [wireshark.org](https://www.wireshark.org/) |
 | `networkminer` | PCAP > artifacts (blue_net) | [netresec.com](https://www.netresec.com) |
 

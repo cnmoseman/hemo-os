@@ -5,12 +5,22 @@
 # flowers sit on the far edges at any resolution. Re-renders only when the
 # size or the art changes. Must always exit 0 — a failing display-setup-script
 # stops the seat and leaves no login screen.
-OUT=/var/cache/hemo/login-bg.png
+#
+# Lives under /usr/share/desktop-base/: since lightdm-gtk-greeter 2.0.9-3 the
+# greeter runs under an AppArmor profile that only reads images from there
+# (/var/cache/hemo and /usr/share/hemo were DENIED -> black login screen). Real
+# files, not symlinks: the profile checks the link target. Also keeps the login
+# logo copy there (default-user-image + AccountsService Icon=).
+DIR=/usr/share/desktop-base/hemo
+OUT=$DIR/login-bg.png
 ART=/usr/share/hemo/branding/login-art.png
+LOGO=/usr/share/hemo/branding/hemo-login.png
+
+mkdir -p "$DIR"
+[ -s "$LOGO" ] && ! cmp -s "$LOGO" "$DIR/hemo-login.png" && install -m644 "$LOGO" "$DIR/hemo-login.png"
 
 read -r W H < <(xdpyinfo 2>/dev/null | awk '/dimensions:/{split($2,a,"x"); print a[1], a[2]}')
 if [ -n "${W:-}" ] && [ -s "$ART" ]; then
-    mkdir -p "${OUT%/*}"
     want="${W}x${H}|$(stat -c %Y "$ART")"
     if [ ! -s "$OUT" ] || [ "$(cat "$OUT.src" 2>/dev/null)" != "$want" ]; then
         /usr/local/bin/hemo-edge-art "$OUT.tmp.png" "$W" "$H" "$ART" \

@@ -16,6 +16,8 @@
 #   hemo-shotterm --prompt list    # list presets; `--prompt reset` = back to the standard's
 # Prompt order: ~/.config/hemo/shotterm/starship.toml (its own), else the report
 # standard's starship.toml, else the user's daily one.
+# Opens at a clean prompt (HEMO_NO_FETCH=1): at the fixed 900x560 the fastfetch
+# banner overflowed and its logo was cut off at the top of every capture.
 # Also reachable as `hemo-report term`. The kitty window has class `hemo-shotterm`
 # (an i3 rule can target it); qterminal has no per-window class.
 set -u
@@ -142,7 +144,21 @@ if [ "$TERMINAL" = qterminal ] && command -v qterminal >/dev/null 2>&1; then
     fi
     QARGS=(-p hemo-shotterm)
     [ $# -gt 0 ] && QARGS+=(-e "$@")
-    exec env STARSHIP_CONFIG="$STAR" qterminal "${QARGS[@]}"
+    # fixedSize is only a size HINT: i3 tiles the window anyway (it came up as a
+    # full tile, so captures varied with the layout). qterminal has no per-window
+    # class for an i3 rule, so find this window by pid and float it at the size.
+    env HEMO_NO_FETCH=1 STARSHIP_CONFIG="$STAR" qterminal "${QARGS[@]}" &
+    qpid=$!
+    if [ -n "${DISPLAY:-}" ] && command -v xdotool >/dev/null 2>&1 && command -v i3-msg >/dev/null 2>&1; then
+        for _ in $(seq 50); do
+            w=$(xdotool search --onlyvisible --pid "$qpid" 2>/dev/null | head -1)
+            [ -n "$w" ] && { i3-msg -q "[id=$w] floating enable, resize set 900 560, move position center"; break; }
+            kill -0 "$qpid" 2>/dev/null || break
+            sleep 0.1
+        done
+    fi
+    wait "$qpid"
+    exit $?
 fi
 
 # default (and the fallback when qterminal is chosen but missing): kitty, locked
@@ -161,7 +177,7 @@ fi
 
 command -v kitty >/dev/null 2>&1 || { echo "hemo-shotterm: kitty not installed" >&2; exit 1; }
 
-exec env STARSHIP_CONFIG="$STAR" kitty "${CONFS[@]}" \
+exec env HEMO_NO_FETCH=1 STARSHIP_CONFIG="$STAR" kitty "${CONFS[@]}" \
     --class hemo-shotterm \
     --title "Hemo — screenshot terminal" \
     -o font_size="$FS" \

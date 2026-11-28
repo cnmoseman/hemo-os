@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # hemo-golden-prep — make a provisioned + decluttered Hemo VM match the golden spec
 # (docs/golden-image.md) before the offline sysprep pass. Run as root on the build VM.
-# Idempotent.
+# Idempotent. See VMWARE-BUILD.md C3.
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "run as root"; exit 1; }
 OP=hemo
@@ -33,11 +33,19 @@ install -D -m644 "$(dirname "$(readlink -f "$0")")/../overlays/etc/apt/apt.conf.
 echo "apt sources (expect http.kali.org/kali kali-rolling + chosen vendor repos only):"
 grep -rhvE '^\s*(#|$)' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null | sed 's/^/  /' || true
 
+# purge removed-but-not-purged packages (dpkg 'rc'): declutter leaves some behind, e.g.
+# inetsim's /var/lib/inetsim with a TLS private key generated when the stock Kali image was built
+rc_pkgs=$(dpkg -l | awk '/^rc/{print $2}')
+[ -n "$rc_pkgs" ] && { echo "purging leftover config: $rc_pkgs" | tr '\n' ' '; echo
+  # shellcheck disable=SC2086
+  DEBIAN_FRONTEND=noninteractive apt-get purge -y $rc_pkgs >/dev/null; }
+
 # accounts: hemo/hemo not expired, root locked
 echo "$OP:$OP" | chpasswd
 chage -d "$(date +%F)" -M 99999 -E -1 "$OP"       # not expired, no forced change
 passwd -l root >/dev/null
 usermod -aG sudo,docker "$OP"
+for g in dialout plugdev netdev; do getent group "$g" >/dev/null && usermod -aG "$g" "$OP" || true; done   # Kali's hardware groups
 
 # nothing may listen on the network (the password is public)
 systemctl disable ssh.service 2>/dev/null || true

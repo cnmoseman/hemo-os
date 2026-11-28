@@ -42,6 +42,7 @@ These are installed by `provision.sh` (and the image build) before any role. Eac
 | `qemu-guest-agent` | Guest-side qemu-system agent | [qemu.org](http://www.qemu.org/) |
 | `spice-vdagent` | Spice agent for Linux | [spice-space.org](https://www.spice-space.org/) |
 | `virtualbox-guest-x11` | X86 virtualization solution - X11 guest utilities | [virtualbox.org](https://www.virtualbox.org) |
+| `xautoresize` | Resizes the screen when the VM window is resized (VMware, VirtualBox) | [gitlab.com/arnaudr/xautoresize](https://gitlab.com/arnaudr/xautoresize) |
 
 ## Desktop (i3)
 
@@ -89,7 +90,7 @@ These are installed by `provision.sh` (and the image build) before any role. Eac
 | `pavucontrol` | PulseAudio Volume Control | [freedesktop.org/software/pulseaudio/pavucontrol](https://freedesktop.org/software/pulseaudio/pavucontrol/) |
 | `pamixer` | Pulseaudio command line mixer | [github.com/cdemoulins/pamixer](https://github.com/cdemoulins/pamixer) |
 | `network-manager-gnome` | Transitional package for network-manager-applet and nm-connection-editor | [networkmanager.dev](https://networkmanager.dev) |
-| `p7zip-full` | 7-Zip archiver with high compression ratio | [packages.debian.org/p7zip-full](https://packages.debian.org/p7zip-full) |
+| `7zip` | 7-Zip archiver (`7z`) with high compression ratio | [packages.debian.org/7zip](https://packages.debian.org/7zip) |
 | `unzip` | De-archiver for .zip files | [infozip.sourceforge.net/UnZip.html](https://infozip.sourceforge.net/UnZip.html) |
 | `zip` | Archiver for .zip files | [infozip.sourceforge.net/Zip.html](https://infozip.sourceforge.net/Zip.html) |
 | `xarchiver` | GTK+ frontend for most used compression formats | [github.com/ib/xarchiver](https://github.com/ib/xarchiver) |
@@ -135,6 +136,7 @@ These are installed by `provision.sh` (and the image build) before any role. Eac
 | Package | What it does | Reference |
 |---------|--------------|-----------|
 | `freerdp3-x11` | RDP client for Windows Terminal Services (X11 client tramsitional pac… | [freerdp.com](https://www.freerdp.com/) |
+| `tigervnc-viewer` | VNC client (`vncviewer`) | [tigervnc.org](https://tigervnc.org/) |
 | `openvpn` | Virtual private network daemon | [openvpn.net/community](https://openvpn.net/community/) |
 | `wireguard-tools` | Fast, modern, secure kernel VPN tunnel (userland utilities) | [wireguard.com](https://www.wireguard.com) |
 

@@ -1,0 +1,7 @@
+# Hemo: QTerminal (qtermwidget >= 2.4) only reads colour schemes from the root-owned
+# /usr/share/qtermwidget*/color-schemes, so a rootless theme change (Appearance mode/
+# accent, `hemo-theme <role>`) couldn't recolour it. Allow exactly this one
+# argument-free command without a password: it rebuilds Hemo/HemoShot.colorscheme from
+# the calling user's current theme (SUDO_USER) and touches nothing else. Exact-args
+# rule: sudo refuses any other argument list.
+%sudo ALL=(root) NOPASSWD: /usr/local/bin/hemo-role-apply --qterminal-schemes

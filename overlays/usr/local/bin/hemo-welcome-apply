@@ -21,7 +21,12 @@ done
 EDITOR_CHOICE="${EDITOR_CHOICE:-}"; TERM_EDITOR="${TERM_EDITOR:-}"
 
 [ "$(id -u)" -eq 0 ] || { echo "hemo-welcome-apply: must run as root (via pkexec)"; exit 1; }
-say(){ printf '\n\033[1;31m[hemo]\033[0m %s\n' "$*"; }
+# [hemo] tag in the primary role's accent (pentest amber, web purple, ...), like the
+# install panel; Hemo's default brown when there is no primary / no accent.
+ACC_HEX="$( [ -n "$PRIMARY" ] && hemo-pkg profile "$PRIMARY" accent 2>/dev/null | tr -d '"#[:space:]')"
+case "$ACC_HEX" in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;; *) ACC_HEX=c9a37a ;; esac
+ACC_SGR="$(printf '1;38;2;%d;%d;%d' 0x"${ACC_HEX:0:2}" 0x"${ACC_HEX:2:2}" 0x"${ACC_HEX:4:2}")"
+say(){ printf '\n\033[%sm[hemo]\033[0m %s\n' "$ACC_SGR" "$*"; }
 
 if [ -n "$ROLES" ]; then
   say "Installing role(s): $ROLES"

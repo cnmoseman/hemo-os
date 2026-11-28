@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""hemo-min — minimize / restore for i3 (which has no real minimize).
+
+    hemo-min            minimize the focused window   ($mod+m)
+    hemo-min restore    bring back the most recently minimized window ($mod+Ctrl+m);
+                        press again for the next one
+
+Minimized windows live in the i3 scratchpad. Restore brings the newest one
+back TILED (never left floating) on the workspace you're looking at:
+  * nothing tiled there  -> it fills the workspace (full screen under the bar);
+  * other windows open   -> it splits the tile under the MOUSE, on the side the
+    pointer is nearest (same midline rule as hemo-open / open.conf `bias`).
+It skips the drop-down terminal (mark/class hemo-dropdown, $mod+`), which also
+lives in the scratchpad. Only windows i3 floated by itself (dialogs) come back
+floating. Order is kept with an i3 mark `_hemo_min[d]_<con_id>_<ms>`
+(d = i3-floated dialog).
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+
+def i3(*args):
+    return subprocess.run(["i3-msg", *args], capture_output=True, text=True).stdout
+
+
+def tree():
+    return json.loads(i3("-t", "get_tree"))
+
+
+def walk(n):
+    yield n
+    for c in n.get("nodes", []) + n.get("floating_nodes", []):
+        yield from walk(c)
+
+
+def focused_window(t):
+    for n in walk(t):
+        if n.get("focused") and n.get("window"):
+            return n
+    return None
+
+
+def is_dropdown(n):
+    cls = (n.get("window_properties") or {}).get("class", "")
+    return "hemo-dropdown" in n.get("marks", []) or cls == "hemo-dropdown"
+
+
+def minimize():
+    n = focused_window(tree())
+    if not n or is_dropdown(n):
+        return
+    cid = n["id"]
+    dialog = n.get("floating") == "auto_on"
+    if not dialog:
+        for p in walk(tree()):
+            for c in p.get("floating_nodes", []):
+                if any(x["id"] == cid for x in walk(c)) and c.get("floating") == "auto_on":
+                    dialog = True
+    stamp = int(time.time() * 1000)
+    mark = f"_hemo_min{'d' if dialog else ''}_{cid}_{stamp}"
+    i3(f"[con_id={cid}] mark --add {mark}, move scratchpad")
+
+
+def _bias():
+    """open.conf `bias` (balanced|sides|stacks), user file over system."""
+    b = "balanced"
+    for p in ("/usr/share/hemo/open.conf",
+              os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+                           "hemo/open.conf")):
+        try:
+            for ln in open(p, encoding="utf-8"):
+                k, _, v = ln.strip().partition("=")
+                if k.strip().lower() == "bias" and v.strip():
+                    b = v.strip().lower()
+        except OSError:
+            pass
+    return b
+
+
+def _placement(t):
+    """(target tile con_id, split 'h'|'v', move 'left'|'up'|None) for the tile
+    under the mouse on the focused workspace, or None if nothing is tiled."""
+    ws = None
+    for n in walk(t):
+        if n.get("type") == "workspace" and any(x.get("focused") for x in walk(n)):
+            ws = n
+            break
+    if ws is None:
+        name = json.loads(i3("-t", "get_workspaces"))
+        cur = next((w["name"] for w in name if w.get("focused")), None)
+        ws = next((n for n in walk(t) if n.get("type") == "workspace" and n.get("name") == cur), None)
+    if ws is None:
+        return None
+    tiles = []
+    def tiled(n):
+        if n.get("window") and n.get("type") == "con":
+            tiles.append(n)
+        for c in n.get("nodes", []):     # floating_nodes skipped on purpose
+            tiled(c)
+    tiled(ws)
+    if not tiles:
+        return None
+    try:
+        out = subprocess.run(["xdotool", "getmouselocation", "--shell"],
+                             capture_output=True, text=True).stdout
+        loc = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+        mx, my = int(loc["X"]), int(loc["Y"])
+    except Exception:
+        mx = my = None
+    tgt = None
+    if mx is not None:
+        for n in tiles:
+            r = n["rect"]
+            if r["x"] <= mx < r["x"] + r["width"] and r["y"] <= my < r["y"] + r["height"]:
+                tgt = n
+                break
+    if tgt is None:   # pointer over a gap / the bar: the focused tile, else the first
+        tgt = next((n for n in tiles if any(x.get("focused") for x in walk(n))), tiles[0])
+        r = tgt["rect"]
+        mx, my = r["x"] + r["width"], r["y"] + r["height"] / 2   # -> open on the right
+    r = tgt["rect"]
+    fx = (mx - r["x"] - r["width"] / 2.0) / max(r["width"], 1)
+    fy = (my - r["y"] - r["height"] / 2.0) / max(r["height"], 1)
+    bias = _bias()
+    if bias == "sides":
+        horizontal = abs(fy) < 0.30
+    elif bias == "stacks":
+        horizontal = abs(fx) > 0.30
+    else:
+        horizontal = abs(fx) >= abs(fy)
+    if horizontal:
+        return tgt["id"], "h", ("left" if fx < 0 else None)
+    return tgt["id"], "v", ("up" if fy < 0 else None)
+
+
+def restore():
+    t = tree()
+    scratch = next((n for n in walk(t) if n.get("name") == "__i3_scratch"), None)
+    if not scratch:
+        return
+    best = None   # (stamp, con, was_floating, mark)
+    for n in walk(scratch):
+        if not n.get("window") or is_dropdown(n):
+            continue
+        for m in n.get("marks", []):
+            if m.startswith("_hemo_min"):
+                parts = m.split("_")       # ['', 'hemo', 'min'|'minf', cid, stamp]
+                try:
+                    stamp = int(parts[-1])
+                except ValueError:
+                    stamp = 0
+                if not best or stamp > best[0]:
+                    best = (stamp, n, parts[2] == "mind", m)
+    if not best:
+        # nothing minimized with hemo-min: fall back to any non-dropdown window
+        for n in walk(scratch):
+            if n.get("window") and not is_dropdown(n):
+                best = (0, n, False, None)
+                break
+    if not best:
+        return
+    _, n, dialog, mark = best
+    cid = n["id"]
+    if mark:
+        i3(f"[con_id={cid}] unmark {mark}")
+    if dialog:                                 # i3-floated dialog: back as it was
+        i3(f"[con_id={cid}] scratchpad show, focus")
+        return
+    place = _placement(t)
+    # keep autotiling from re-splitting under us (same trick as hemo-open)
+    subprocess.Popen(["sh", "-c", "pkill -STOP -x autotiling 2>/dev/null; sleep 0.6; "
+                      "pkill -CONT -x autotiling 2>/dev/null"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+    time.sleep(0.05)
+    if place is None:
+        # empty workspace: a lone tile fills the whole screen (under the bar)
+        i3(f"[con_id={cid}] scratchpad show, floating disable, focus")
+        return
+    tgt, split, move = place
+    # focus the tile under the mouse and split it; floating-disable re-inserts the
+    # window next to the focused tile, inside that new split
+    i3(f"[con_id={tgt}] focus, split {split}")
+    i3(f"[con_id={cid}] scratchpad show, floating disable, focus")
+    if move:
+        i3(f"[con_id={cid}] move {move}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(__doc__)
+    elif len(sys.argv) > 1 and sys.argv[1] == "restore":
+        restore()
+    else:
+        minimize()

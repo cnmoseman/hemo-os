@@ -7,7 +7,8 @@
 # console held, so installs run as root with no sudo-password dance.
 #
 # Installed by provision.sh / the build pipeline as the systemd unit
-# hemo-firstboot.service (Before=display-manager.service, After=network-online).
+# hemo-firstboot.service (Before=display-manager.service; waits for the network
+# itself, only on the headless path).
 set -uo pipefail
 
 STATE=/var/lib/hemo
@@ -21,7 +22,7 @@ export HEMO_FIRSTBOOT=1
 
 # ---- per-clone identity reset (SSH/TLS keys; so clones aren't twins) --------
 # NOTE: do NOT regenerate the machine-id here. This unit runs late
-# (After=network-online.target), long after systemd-journald and systemd-logind
+# (after basic.target and NetworkManager), long after systemd-journald and systemd-logind
 # have already started and latched the boot's machine-id. Changing /etc/machine-id
 # at this point makes the on-disk id diverge from the one the running daemons (and
 # the D-Bus system bus) hold, which silently breaks logind session creation
@@ -64,6 +65,9 @@ cat <<'BANNER'
 
 BANNER
 
+# the unit no longer orders after network-online (that delayed desktop logins),
+# so give the network up to 60s here — only the headless picker needs it.
+command -v nm-online >/dev/null 2>&1 && { echo "[hemo] waiting for the network..."; nm-online -s -q -t 60 || true; }
 if ! ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && ! ping -c1 -W3 8.8.8.8 >/dev/null 2>&1; then
   echo "[hemo] No network detected — run 'sudo hemo-roles' once you're online."
   touch "$DONE"; exit 0

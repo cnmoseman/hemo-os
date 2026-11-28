@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# hemo-term — open the operator's default terminal (kitty or QTerminal) the same
+# way from every Hemo tool, so nothing breaks when Welcome swaps kitty out.
+#
+#   hemo-term [--title T] [--class C] [--float] [--mark M] [--] [cmd args...]
+#
+#   --title T   window title
+#   --class C   X11 class (kitty only; QTerminal has no class flag — use --mark)
+#   --float     float + centre the window (760x520), like the hemo-float rule
+#   --mark M    i3 mark on the new window (e.g. for scratchpad toggles)
+#   cmd args    run this instead of the login shell (args passed through as-is)
+#
+# Terminal pick (same as hemo-shotterm / hemo-pwsh): ~/.config/hemo/terminal
+# wins, else the x-terminal-emulator alternative, else kitty.
+#
+# kitty gets its native --class/--title (the i3 rules in hemo-windows.conf do
+# the rest). QTerminal can't set a class and its shell starts BEFORE the window
+# maps, so a tiny prelude in the child shell sets the title, waits for the
+# terminal's own window (found by its PID = the shell's parent), and applies the
+# float / mark to that exact window id via i3-msg. WINDOWID is 0 under
+# QTerminal, and "focused window" is still the launcher at that point.
+set -u
+
+title="" class="" float=0 mark=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --title) title="${2:-}"; shift 2 ;;
+        --class) class="${2:-}"; shift 2 ;;
+        --float) float=1; shift ;;
+        --mark)  mark="${2:-}"; shift 2 ;;
+        --)      shift; break ;;
+        -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *)       break ;;
+    esac
+done
+
+pick_term() {
+    local f="${XDG_CONFIG_HOME:-$HOME/.config}/hemo/terminal" t="" x
+    [ -f "$f" ] && t="$(tr -d '[:space:]' < "$f")"
+    case "$t" in kitty|qterminal) command -v "$t" >/dev/null 2>&1 && { echo "$t"; return; } ;; esac
+    x="$(command -v x-terminal-emulator 2>/dev/null)" && x="$(readlink -f "$x" 2>/dev/null)" && [ -n "$x" ] \
+        && { echo "${x##*/}"; return; }
+    command -v kitty >/dev/null 2>&1 && { echo kitty; return; }
+    echo qterminal
+}
+
+# no command -> the user's login shell
+[ $# -eq 0 ] && set -- "${SHELL:-/bin/bash}"
+
+term="$(pick_term)"
+
+if [ "$term" = kitty ]; then
+    args=()
+    [ -n "$class" ] && args+=(--class "$class")
+    [ -z "$class" ] && [ "$float" = 1 ] && args+=(--class hemo-float)
+    [ -n "$title" ] && args+=(--title "$title")
+    if [ -n "$mark" ]; then
+        # kitty sets WINDOWID, so the mark can go straight onto its window
+        exec kitty "${args[@]}" sh -c 'i3-msg -q "[id=$WINDOWID] mark --add $0" >/dev/null 2>&1; exec "$@"' "$mark" "$@"
+    fi
+    exec kitty "${args[@]}" "$@"
+fi
+
+# QTerminal (or any other x-terminal-emulator): prelude in the child shell.
+prelude='
+t="$1" f="$2" m="$3"; shift 3
+[ -n "$t" ] && printf "\033]0;%s\007" "$t"
+if [ "$f" = 1 ] || [ -n "$m" ]; then
+    w="$(timeout 3 xdotool search --sync --onlyvisible --pid "$PPID" 2>/dev/null | head -1)"
+    if [ -n "$w" ]; then
+        [ "$f" = 1 ] && i3-msg -q "[id=$w] floating enable, resize set 760 520, move position center" >/dev/null 2>&1
+        [ -n "$m" ] && i3-msg -q "[id=$w] mark --add $m" >/dev/null 2>&1
+    fi
+fi
+exec "$@"'
+
+case "$term" in
+    qterminal) exec qterminal -e sh -c "$prelude" hemo-term "$title" "$float" "$mark" "$@" ;;
+    *)         exec x-terminal-emulator -e sh -c "$prelude" hemo-term "$title" "$float" "$mark" "$@" ;;
+esac

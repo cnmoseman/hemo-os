@@ -73,6 +73,17 @@ BOLD = "\033[1m"
 DIM = "\033[2m"
 OFF = "\033[0m"
 
+
+def accent_sgr(hexv, fallback="#c9a37a"):
+    """Bold truecolor SGR for a role accent (#rrggbb), e.g. pentest amber, so the
+    install panel wears the role's color instead of a fixed red (red stays for
+    failures). Falls back to Hemo's default brown on a bad/missing value."""
+    h = str(hexv or "").strip().strip('"').lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", h):
+        h = fallback.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return f"\033[1;38;2;{r};{g};{b}m"
+
 # When the install panel is drawing (QUIET), these status lines would corrupt its
 # redraw, so they go to the child log instead of the screen. CHILD_OUT also
 # collects each tool's apt/build output when the panel is up (set by the panel).
@@ -226,7 +237,34 @@ def install_apt(tool, d) -> bool:
     rc = run(["apt-get", "install", "-y", "--no-install-recommends", d["pkg"]], env=env)
     if rc == 0 and d["pkg"] == "wireshark":
         _join_group("wireshark")
+    if rc == 0 and d["pkg"] == "snmp-mibs-downloader":
+        _snmp_mib_names()
+    if rc == 0 and d["pkg"] == "wordlists":
+        _unpack_rockyou()
     return rc == 0
+
+
+def _unpack_rockyou():
+    """Kali ships rockyou.txt gzipped and only unpacks it from the interactive
+    `wordlists` command; every guide uses /usr/share/wordlists/rockyou.txt."""
+    gz = "/usr/share/wordlists/rockyou.txt.gz"
+    if os.path.exists(gz) and not os.path.exists(gz[:-3]):
+        run(["gunzip", "-k", gz])
+
+
+def _snmp_mib_names():
+    """Debian's /etc/snmp/snmp.conf ships `mibs :` (load no MIBs), so snmpwalk prints
+    raw OIDs even with the MIBs downloaded. Comment it out -> SNMPv2-MIB::sysName.0."""
+    conf = "/etc/snmp/snmp.conf"
+    try:
+        with open(conf, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return
+    new = ["#" + ln if ln.strip().replace(" ", "") == "mibs:" else ln for ln in lines]
+    if new != lines:
+        with open(conf, "w", encoding="utf-8") as fh:
+            fh.writelines(new)
 
 
 def _join_group(group):
@@ -254,8 +292,15 @@ def install_pipx(tool, d) -> bool:
         with os.fdopen(fd, "w") as fh:
             fh.write("\n".join(cons) + "\n")
         env["PIP_CONSTRAINT"] = tmp
+    # optional `python:` runs the app on another interpreter. pipx fetches a
+    # standalone build into PIPX_HOME/py if the system doesn't have it (e.g.
+    # prowler 5.x needs < 3.14; on Kali's 3.14 pip silently resolves an ancient
+    # prowler 3.x whose pydantic 1 crashes at import).
+    cmd = ["pipx", "install"]
+    if d.get("python"):
+        cmd += ["--python", str(d["python"]), "--fetch-missing-python"]
     try:
-        return run(["pipx", "install", spec], env=env) == 0
+        return run(cmd + [spec], env=env) == 0
     finally:
         if tmp:
             os.unlink(tmp)
@@ -671,8 +716,9 @@ class Panel:
     whole block is cleared + reprinted on each update."""
     WIDTH = 28  # progress-bar columns
 
-    def __init__(self, title, tools, order, index):
+    def __init__(self, title, tools, order, index, accent=None):
         self.title = title
+        self.acc = accent or accent_sgr(None)
         self.total = len(tools)
         self.done = 0
         self.failed = []
@@ -713,7 +759,7 @@ class Panel:
 
     def _bar(self, pct):
         fill = max(0, min(self.WIDTH, round(self.WIDTH * pct / 100)))
-        return f"{RED}{'█' * fill}{OFF}{DIM}{'░' * (self.WIDTH - fill)}{OFF}"
+        return f"{self.acc}{'█' * fill}{OFF}{DIM}{'░' * (self.WIDTH - fill)}{OFF}"
 
     def _elapsed(self):
         s = int(time.monotonic() - self.start)
@@ -740,7 +786,7 @@ class Panel:
     def _compose(self, final):
         pct = int(self.done * 100 / self.total) if self.total else 100
         state = "ready" if final else "building workstation"
-        lines = [f"{RED}▌{OFF} {BOLD}{self.title}{OFF} {DIM}· {state}{OFF}"]
+        lines = [f"{self.acc}▌{OFF} {BOLD}{self.title}{OFF} {DIM}· {state}{OFF}"]
         if final:
             att = len(self.failed)
             summary = f"{GRN}{self.done - att} installed{OFF}"
@@ -804,7 +850,8 @@ def make_panel(role_args, tools):
     except OSError:
         _CHILD_OUT = None
     _QUIET = True
-    return Panel(label, tools, order, index)
+    prof = (roles.get(primary, {}) or {}).get("profile", {}) or {}
+    return Panel(label, tools, order, index, accent_sgr(prof.get("accent")))
 
 
 def close_panel(panel):

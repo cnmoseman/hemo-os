@@ -12,7 +12,7 @@ A full assessment kit spanning reconnaissance, Active Directory, web and API, pa
 
 ## Tools
 
-127 tools install when you select this role.
+136 tools install when you select this role.
 
 | Tool | What it does | Reference |
 |------|--------------|-----------|
@@ -21,6 +21,7 @@ A full assessment kit spanning reconnaissance, Active Directory, web and API, pa
 | `ncat` | NMAP netcat reimplementation | [nmap.org](https://nmap.org/) |
 | `netcat-traditional` | TCP/IP swiss army knife | [stearns.org/nc](http://www.stearns.org/nc/) |
 | `socat` | Multipurpose relay for bidirectional data transfer | [dest-unreach.org/socat](http://www.dest-unreach.org/socat/) |
+| `penelope` | Shell handler: auto-upgrades reverse shells to a full PTY, logs sessions | [github.com/brightio/penelope](https://github.com/brightio/penelope) |
 | `smbclient` | Command-line SMB/CIFS clients for Unix | [samba.org](https://www.samba.org) |
 | `ldap-utils` | OpenLDAP utilities | [openldap.org](https://www.openldap.org/) |
 | `krb5-user` | Basic programs to authenticate using MIT Kerberos | [web.mit.edu/kerberos](https://web.mit.edu/kerberos/) |
@@ -29,6 +30,13 @@ A full assessment kit spanning reconnaissance, Active Directory, web and API, pa
 | `wireshark` | Network traffic analyzer - graphical interface | [wireshark.org](https://www.wireshark.org/) |
 | `smbmap` | Handy SMB enumeration tool | [github.com/ShawnDEvans/smbmap](https://github.com/ShawnDEvans/smbmap) |
 | `onesixtyone` | Fast and simple SNMP scanner | [github.com/trailofbits/onesixtyone](https://github.com/trailofbits/onesixtyone) |
+| `snmp` | SNMP command-line tools (snmpwalk, snmpget, snmptranslate) | [net-snmp.org](http://www.net-snmp.org/) |
+| `snmp-mibs-downloader` | Standard MIBs so SNMP output shows names, not raw OIDs | [packages.debian.org/snmp-mibs-downloader](https://packages.debian.org/sid/snmp-mibs-downloader) |
+| `smtp-user-enum` | SMTP user enumeration via VRFY / EXPN / RCPT TO | [pentestmonkey.net](https://pentestmonkey.net/tools/user-enumeration/smtp-user-enum) |
+| `ssh-audit` | SSH server version and algorithm audit | [github.com/jtesta/ssh-audit](https://github.com/jtesta/ssh-audit) |
+| `redis-tools` | Redis command-line client (redis-cli) | [redis.io](https://redis.io/) |
+| `lftp` | Scriptable FTP/FTPS client with mirroring | [lftp.yar.ru](https://lftp.yar.ru/) |
+| `odat` | Oracle Database Attacking Tool | [github.com/quentinhardy/odat](https://github.com/quentinhardy/odat) |
 | `nmap` | The Network Mapper | [nmap.org](https://nmap.org/) |
 | `masscan` | TCP port scanner | [github.com/robertdavidgraham/masscan](https://github.com/robertdavidgraham/masscan) |
 | `naabu` | Fast port scanner with a focus on reliability and simplicity | [github.com/projectdiscovery/naabu](https://github.com/projectdiscovery/naabu) |
@@ -64,11 +72,12 @@ A full assessment kit spanning reconnaissance, Active Directory, web and API, pa
 | `john` | Active password cracking tool | [github.com/openwall/john](https://github.com/openwall/john) |
 | `cewl` | Custom word list generator | [github.com/digininja/CeWL](https://github.com/digininja/CeWL) |
 | `seclists` | Collection of multiple types of security lists | [github.com/danielmiessler/SecLists](https://github.com/danielmiessler/SecLists) |
+| `wordlists` | `/usr/share/wordlists`: rockyou.txt plus links to the dirb, dirbuster, SecLists and other lists | [kali.org/tools/wordlists](https://www.kali.org/tools/wordlists/) |
 | `metasploit-framework` | Framework for exploit development and vulnerability research | [metasploit.com](https://www.metasploit.com/) |
 | `exploitdb` | Searchable Exploit Database archive | [exploit-db.com](https://www.exploit-db.com) |
 | `proxychains4` | Redirect connections through socks/http proxies (proxychains-ng) | [github.com/rofl0r/proxychains-ng](https://github.com/rofl0r/proxychains-ng) |
 | `PayloadsAllTheThings` | Payloads and bypass techniques for pentests | [github.com/swisskyrepo/PayloadsAllTheThings](https://github.com/swisskyrepo/PayloadsAllTheThings) |
-| `PEASS-ng` | WinPEAS + linPEAS privesc enumeration | [github.com/peass-ng/PEASS-ng](https://github.com/peass-ng/PEASS-ng) |
+| `peass` | linPEAS + winPEAS ready-to-run builds (`linpeas` runs it) | [github.com/peass-ng/PEASS-ng](https://github.com/peass-ng/PEASS-ng) |
 | `rustscan` | Modern Port Scanner | [github.com/bee-san/RustScan](https://github.com/bee-san/RustScan) |
 | `dnsrecon` | Powerful DNS enumeration script | [github.com/darkoperator/dnsrecon](https://github.com/darkoperator/dnsrecon) |
 | `dnsenum` | Tool to enumerate domain DNS information | [github.com/SparrowOchon/dnsenum2](https://github.com/SparrowOchon/dnsenum2) |

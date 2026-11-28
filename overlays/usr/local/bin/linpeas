@@ -1,0 +1,7 @@
+#!/bin/sh
+# linpeas — run linPEAS from Kali's `peass` package (Pentest / Red Team roles).
+# To push it to a target, serve the folder:  hemo-serve /usr/share/peass/linpeas
+# winPEAS builds are in /usr/share/peass/winpeas.
+f=/usr/share/peass/linpeas/linpeas.sh
+[ -r "$f" ] || { echo "linpeas: not installed - it comes with the Pentest / Red Team roles (sudo apt install peass)" >&2; exit 1; }
+exec sh "$f" "$@"

@@ -29,7 +29,7 @@ An image is golden only if all of these hold. The audit (below) checks each one.
 | Never booted | The published bytes are the bytes the build wrote. Testing boots copies only. |
 | Identity | `/etc/machine-id` contains `uninitialized`; no `/var/lib/dbus/machine-id` file (symlink only); no SSH host keys; no `/var/lib/systemd/random-seed`. |
 | Users | Only `root` (locked) and `hemo` (password `hemo`, not expired; member of `sudo`). No `kali` user, including in `/etc/passwd-`, `/etc/shadow-`, `/etc/group-`, `/etc/gshadow-`. |
-| Homes | `/home/hemo` and `/root` hold only skeleton files: no shell history, no `.cache`, no Firefox profile, no `.ssh`, no `.lesshst`/`.viminfo`/`.python_history`, no PowerShell history (`.local/share/powershell`). |
+| Homes | `/home/hemo` and `/root` hold only skeleton files: no shell history, no `.cache`, no Firefox profile (`.mozilla` or Firefox 147+'s `.config/mozilla`), no login keyring (`.local/share/keyrings`), no `.git-credentials` or AI coding-assistant state (`.claude`, `.claude.json`), no `.ssh`, no `.lesshst`/`.viminfo`/`.python_history`, no PowerShell history (`.local/share/powershell`). |
 | Logs | Everything under `/var/log` empty or absent (apt `history.log` records `Requested-By: <user>` when apt runs through sudo); empty `wtmp`, `btmp`, `lastlog`, `faillog`; no journal files. |
 | Network | No NetworkManager connections or DHCP leases; `resolv.conf` reset (the build tool can copy the build host's DNS servers in); `sources.list` points at the official Kali mirror with no proxy or local-mirror config. |
 | Caches | No apt archives or lists, pip/go/npm caches, `__pycache__`, `/tmp` or `/var/tmp` content. |

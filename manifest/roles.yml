@@ -64,6 +64,7 @@ roles:
       - hashcat
       - john
       - seclists
+      - wordlists   # /usr/share/wordlists + rockyou.txt (the paths every guide uses)
       - smbmap
       - powershell-empire
       - starkiller
@@ -75,7 +76,7 @@ roles:
       - penelope
       - Villain
       - donut
-      - PEASS-ng
+      - peass       # linPEAS/winPEAS builds (Kali pkg; was a PEASS-ng source clone with no scripts)
       - pspy
       - PayloadsAllTheThings
       - SharpCollection
@@ -156,6 +157,7 @@ roles:
       - ncat
       - netcat-traditional
       - socat
+      - penelope    # shell handler (auto-PTY, logging); Kali pkg
       - smbclient
       - ldap-utils
       - krb5-user
@@ -164,6 +166,13 @@ roles:
       - wireshark
       - smbmap
       - onesixtyone
+      - snmp
+      - snmp-mibs-downloader
+      - smtp-user-enum
+      - ssh-audit
+      - redis-tools
+      - lftp
+      - odat
       - nmap
       - masscan
       - naabu
@@ -199,11 +208,12 @@ roles:
       - john
       - cewl
       - seclists
+      - wordlists   # /usr/share/wordlists + rockyou.txt (the paths every guide uses)
       - metasploit-framework
       - exploitdb
       - proxychains4
       - PayloadsAllTheThings
-      - PEASS-ng
+      - peass       # linPEAS/winPEAS builds (Kali pkg; was a PEASS-ng source clone with no scripts)
       # --- Athena-sourced additions (2026-10-03) ---
       - rustscan        # fast port sweep -> nmap
       - dnsrecon
@@ -443,6 +453,8 @@ roles:
       - tcpflow
       - p0f
       - nfdump
+      - snmp                 # poll/walk network devices
+      - snmp-mibs-downloader
       - wireshark
       - networkminer
       # arkime (PCAP indexing) — heavy; run as a Docker container, not via a role
@@ -465,6 +477,7 @@ roles:
       - nikto
       - wpscan
       - testssl.sh
+      - ssh-audit
       - whatweb
       - wafw00f
       - sqlmap

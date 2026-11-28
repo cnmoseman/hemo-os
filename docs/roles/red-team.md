@@ -12,7 +12,7 @@ Command-and-control, post-exploitation, lateral movement, evasion, and Active Di
 
 ## Tools
 
-91 tools install when you select this role.
+92 tools install when you select this role.
 
 | Tool | What it does | Reference |
 |------|--------------|-----------|
@@ -41,6 +41,7 @@ Command-and-control, post-exploitation, lateral movement, evasion, and Active Di
 | `hashcat` | World's fastest and most advanced password recovery utility | [hashcat.net/hashcat](https://hashcat.net/hashcat/) |
 | `john` | Active password cracking tool | [github.com/openwall/john](https://github.com/openwall/john) |
 | `seclists` | Collection of multiple types of security lists | [github.com/danielmiessler/SecLists](https://github.com/danielmiessler/SecLists) |
+| `wordlists` | `/usr/share/wordlists`: rockyou.txt plus links to the dirb, dirbuster, SecLists and other lists | [kali.org/tools/wordlists](https://www.kali.org/tools/wordlists/) |
 | `smbmap` | Handy SMB enumeration tool | [github.com/ShawnDEvans/smbmap](https://github.com/ShawnDEvans/smbmap) |
 | `powershell-empire` | PowerShell and Python post-exploitation agent | [github.com/BC-SECURITY/Empire](https://github.com/BC-SECURITY/Empire) |
 | `starkiller` | Frontend for Powershell Empire | [github.com/BC-SECURITY/Starkiller](https://github.com/BC-SECURITY/Starkiller) |
@@ -49,10 +50,10 @@ Command-and-control, post-exploitation, lateral movement, evasion, and Active Di
 | `proxychains4` | Redirect connections through socks/http proxies (proxychains-ng) | [github.com/rofl0r/proxychains-ng](https://github.com/rofl0r/proxychains-ng) |
 | `ligolo-ng` | Advanced, yet simple, tunneling/pivoting tool that uses a TUN interface | [github.com/nicocha30/ligolo-ng](https://github.com/nicocha30/ligolo-ng) |
 | `chisel` | If not taken from apt | [github.com/jpillora/chisel](https://github.com/jpillora/chisel) |
-| `penelope` | Shell handler (single script) | [github.com/brightio/penelope](https://github.com/brightio/penelope) |
+| `penelope` | Shell handler: auto-upgrades reverse shells to a full PTY, logs sessions | [github.com/brightio/penelope](https://github.com/brightio/penelope) |
 | `Villain` | Multi session handler | [github.com/t3l3machus/Villain](https://github.com/t3l3machus/Villain) |
 | `donut` | Generates position-independent shellcode from memory and runs them | [github.com/TheWover/donut](https://github.com/TheWover/donut) |
-| `PEASS-ng` | WinPEAS + linPEAS privesc enumeration | [github.com/peass-ng/PEASS-ng](https://github.com/peass-ng/PEASS-ng) |
+| `peass` | linPEAS + winPEAS ready-to-run builds (`linpeas` runs it) | [github.com/peass-ng/PEASS-ng](https://github.com/peass-ng/PEASS-ng) |
 | `pspy` | Pspy64 release asset | [github.com/DominicBreuker/pspy](https://github.com/DominicBreuker/pspy) |
 | `PayloadsAllTheThings` | Payloads and bypass techniques for pentests | [github.com/swisskyrepo/PayloadsAllTheThings](https://github.com/swisskyrepo/PayloadsAllTheThings) |
 | `SharpCollection` | Precompiled .NET offensive tools to drop on targets | [github.com/Flangvik/SharpCollection](https://github.com/Flangvik/SharpCollection) |

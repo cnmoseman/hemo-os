@@ -49,3 +49,31 @@ menubar, menubar > menuitem { background: transparent; color: @theme_fg_color; }
 menubar > menuitem:hover { background-color: @hemo_accent; color: @theme_selected_fg_color; }
 menu, .menu, .context-menu, popover { background-color: @theme_base_color; color: @theme_fg_color; }
 menu menuitem:hover { background-color: @hemo_accent; color: @theme_selected_fg_color; }
+
+/* every other selection highlight. Adwaita compiles its blue in as literal hex, so
+   redefining theme_selected_bg_color above doesn't reach these: the file-chooser
+   sidebar + file list (Obsidian/Firefox "Open…"), Thunar, list rows, icon views,
+   text selection, and the bits of "active" chrome that were blue. */
+row:selected, list row:selected, placessidebar row:selected, .sidebar row:selected,
+.navigation-sidebar row:selected, iconview:selected, .view:selected:focus,
+treeview.view:selected:focus, flowboxchild:selected, filechooser .view:selected,
+calendar:selected, modelbutton.flat:selected {
+  background-color: @hemo_accent; color: @theme_selected_fg_color;
+}
+row:selected label, row:selected image, placessidebar row:selected label,
+placessidebar row:selected image { color: @theme_selected_fg_color; -gtk-icon-shadow: none; }
+selection, *:selected selection, entry selection, textview text selection,
+label selection, spinbutton selection {
+  background-color: @hemo_accent; color: @theme_selected_fg_color;
+}
+entry:focus, spinbutton:focus { border-color: @hemo_accent; }
+progressbar progress, scale highlight, levelbar block.filled, levelbar block.high {
+  background-color: @hemo_accent; border-color: @hemo_accent; background-image: none;
+}
+switch:checked { background-color: @hemo_accent; border-color: @hemo_accent; color: @theme_selected_fg_color; }
+spinner { color: @hemo_accent; }
+link, *:link, button.link > label { color: @hemo_accent; }
+/* path bar / segmented buttons the file chooser uses for the current folder */
+.path-bar button:checked, stackswitcher button:checked {
+  background-color: @hemo_accent; color: @theme_selected_fg_color; border-color: @hemo_accent;
+}
